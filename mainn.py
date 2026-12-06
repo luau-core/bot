@@ -200,6 +200,73 @@ h1{{color:#e04455}}p{{color:#ccc;line-height:1.7;overflow-wrap:anywhere}}footer{
     return discord.File(memory, filename="VALTRIX-HTML.zip")
 
 
+class DeliveryView(discord.ui.View):
+    def __init__(self, *, vip: bool, filename: str, html_output: bytes, assets: dict):
+        super().__init__(timeout=300)
+        self.vip, self.filename = vip, filename
+        self.html_output, self.assets = html_output, assets
+
+    async def deliver(self, interaction: discord.Interaction, as_zip: bool):
+        if interaction.guild is None or interaction.guild.id != GUILD_ID:
+            return await interaction.response.send_message(
+                "🔒 Para utilizar VΛLTRIX HTML debes estar dentro del servidor **V A L T R I X 🎀**.",
+                ephemeral=True
+            )
+        if not isinstance(interaction.user, discord.Member):
+            return await interaction.response.send_message("No pude verificar tu membresía en el servidor.", ephemeral=True)
+        if self.vip and not member_has_vip(interaction.user):
+            return await interaction.response.send_message("👑 Esta entrega requiere el rol VIP PLUS autorizado.", ephemeral=True)
+        if not self.vip and not member_has_free(interaction.user):
+            return await interaction.response.send_message("🌐 Tu rol no tiene habilitado el acceso FREE.", ephemeral=True)
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            if as_zip:
+                memory = io.BytesIO()
+                with zipfile.ZipFile(memory, "w", zipfile.ZIP_DEFLATED) as archive:
+                    archive.writestr(f"HTML/{self.filename}.html", self.html_output)
+                    if self.vip:
+                        for asset_path, data in self.assets.items():
+                            folder = "CSS/" if asset_path.lower().endswith(".css") else "ASSETS/"
+                            archive.writestr(folder + asset_path, data)
+                        archive.writestr("JS/README.txt", "Los scripts ejecutables no se incluyen en esta exportación segura.")
+                    archive.writestr("README.txt",
+                        "VΛLTRIX HTML — Exportación autorizada\n"
+                        + ("VIP PLUS: HTML, hojas CSS y recursos estáticos públicos.\n" if self.vip else "FREE: documento HTML únicamente.\n")
+                        + "Formularios y scripts ejecutables se han desactivado por seguridad.\n"
+                    )
+                memory.seek(0)
+                await interaction.followup.send(
+                    "✅ **Entrega ZIP preparada.** " + ("Incluye HTML, CSS y recursos estáticos." if self.vip else "Incluye únicamente el archivo HTML."),
+                    file=discord.File(memory, filename=f"{self.filename}-VALTRIX.zip"),
+                    ephemeral=True
+                )
+            else:
+                output_files = [discord.File(io.BytesIO(self.html_output), filename=f"HTML__{self.filename}.html")]
+                if self.vip:
+                    for asset_path, data in self.assets.items():
+                        folder = "CSS" if asset_path.lower().endswith(".css") else "ASSETS"
+                        output_files.append(discord.File(io.BytesIO(data), filename=f"{folder}__{asset_path.replace('/', '__')}"))
+                for start in range(0, len(output_files), 10):
+                    batch = output_files[start:start + 10]
+                    await interaction.followup.send(
+                        content=("✅ **Entrega por separado preparada.** " if start == 0 else None)
+                        + ("Conserva los prefijos HTML__, CSS__ y ASSETS__ al organizar los archivos." if start == 0 and self.vip else "Se adjunta únicamente el HTML." if start == 0 else ""),
+                        files=batch, ephemeral=True
+                    )
+        except Exception:
+            log.exception("Error preparando la entrega VΛLTRIX")
+            await interaction.followup.send("❌ No se pudo preparar la entrega. Inténtalo de nuevo.", ephemeral=True)
+
+    @discord.ui.button(label="1 • ZIP", emoji="📦", style=discord.ButtonStyle.success)
+    async def zip_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.deliver(interaction, True)
+
+    @discord.ui.button(label="2 • Separados", emoji="📁", style=discord.ButtonStyle.secondary)
+    async def separate_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.deliver(interaction, False)
+
+
 class PageModal(discord.ui.Modal):
     def __init__(self, vip: bool = False):
         super().__init__(title="VΛLTRIX • VIP PLUS" if vip else "VΛLTRIX • FREE", timeout=300)
@@ -311,7 +378,14 @@ class PageModal(discord.ui.Modal):
             soup = BeautifulSoup(source, "html.parser")
             removed_forms = len(soup.find_all("form"))
             for form in soup.find_all("form"):
-                form.decompose()
+                notice = soup.new_tag("div")
+                notice["class"] = ["valtrix-form-notice"]
+                notice["role"] = "status"
+                notice["style"] = "margin:16px 0;padding:14px 16px;border:1px solid #d93648;border-radius:12px;background:#241216;color:#fff;font:14px/1.5 Arial,sans-serif"
+                notice.string = ("Formulario desactivado en VΛLTRIX FREE. Esta exportación es solo visual; completa cualquier formulario únicamente en la página original y verifica que sea de confianza."
+                                 if not self.vip else
+                                 "Formulario desactivado en esta exportación segura. No se recopilan ni transmiten datos personales.")
+                form.replace_with(notice)
             for field in soup.find_all(["input", "textarea", "select"]):
                 field_type = (field.get("type") or "").lower()
                 if field_type == "password":
@@ -452,35 +526,26 @@ class PageModal(discord.ui.Modal):
 
             filename = safe_name(page_title)
             html_output = str(soup).encode("utf-8")
-            memory = io.BytesIO()
-            with zipfile.ZipFile(memory, "w", zipfile.ZIP_DEFLATED) as archive:
-                archive.writestr("HTML/index.html", html_output)
-                archive.writestr("README.txt",
-                    "VΛLTRIX HTML export\n"
-                    "Incluye HTML y recursos estáticos del mismo dominio.\n"
-                    "Los scripts ejecutables, formularios y campos de contraseña se excluyeron.\n"
-                    "El código privado del servidor no se puede obtener desde una URL pública.\n"
-                )
-                for asset_path, data in assets.items():
-                    folder = "CSS/" if asset_path.lower().endswith(".css") else "ASSETS/"
-                    archive.writestr(folder + asset_path, data)
-                archive.writestr("CSS/README.txt", "Las hojas de estilo externas descargadas se guardan aquí cuando están disponibles.")
-                archive.writestr("JS/README.txt", "Los scripts ejecutables no se exportan en esta modalidad segura.")
-                archive.writestr("ASSETS/README.txt", "Imágenes, fuentes e iconos públicos del mismo dominio.")
-            memory.seek(0)
-            file = discord.File(memory, filename=f"{filename}-VALTRIX.zip")
+            export_assets = assets if self.vip else {}
             export_summary = (
-                f"✅ **Proyecto organizado.**\n"
-                f"• HTML: 1 archivo\n"
-                f"• Recursos estáticos descargados: {len(assets)}\n"
-                f"• Formularios eliminados: {removed_forms}\n"
-                f"• Scripts ejecutables excluidos por seguridad.\n"
-                f"• Recursos externos de otros dominios no se descargan."
+                "✅ **Página procesada correctamente.**\n"
+                f"• Modalidad: {'👑 VIP PLUS' if self.vip else '🌐 FREE'}\n"
+                "• HTML preparado: 1 archivo\n"
+                + (f"• CSS y recursos estáticos: {len(export_assets)}\n" if self.vip else "• Exportación HTML únicamente\n")
+                + f"• Formularios desactivados: {removed_forms}\n"
+                + "• Scripts ejecutables excluidos por seguridad.\n\n"
+                "**Selecciona el formato de entrega:**\n"
+                "📦 **1. ZIP:** entrega los archivos en un paquete organizado.\n"
+                "📁 **2. Separados:** envía cada archivo como adjunto individual."
             )
-
             await interaction.followup.send(
                 export_summary,
-                file=file,
+                view=DeliveryView(
+                    vip=self.vip,
+                    filename=filename,
+                    html_output=html_output,
+                    assets=export_assets
+                ),
                 ephemeral=True
             )
 
