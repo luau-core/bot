@@ -245,6 +245,42 @@ bot = ValtrixBot(command_prefix="!", intents=intents)
 )
 @app_commands.checks.has_permissions(administrator=True)
 async def pnl(interaction: discord.Interaction):
+    channel = interaction.channel
+    guild = interaction.guild
+    if channel is None or guild is None:
+        await interaction.response.send_message(
+            "❌ Ejecuta /pnl dentro de un canal del servidor.", ephemeral=True
+        )
+        return
+
+    bot_member = guild.me
+    if bot_member is None and bot.user is not None:
+        try:
+            bot_member = await guild.fetch_member(bot.user.id)
+        except discord.HTTPException:
+            bot_member = None
+
+    if bot_member is not None:
+        perms = channel.permissions_for(bot_member)
+        missing = []
+        if not perms.view_channel:
+            missing.append("Ver canal")
+        if not perms.send_messages:
+            missing.append("Enviar mensajes")
+        if not perms.embed_links:
+            missing.append("Insertar enlaces (para el diseño)")
+        if missing:
+            await interaction.response.send_message(
+                "🔎 **Diagnóstico de permisos de VΛLTRIX HTML**\n"
+                f"Canal: {channel.mention}\n"
+                "Permisos que Discord está bloqueando: "
+                + ", ".join(missing)
+                + "\n\nRevisa los permisos del canal y sus categorías. "
+                "Un permiso denegado en el canal puede anular el permiso del rol.",
+                ephemeral=True
+            )
+            return
+
     embed = discord.Embed(
         title="VΛLTRIX HTML",
         description=(
@@ -261,34 +297,14 @@ async def pnl(interaction: discord.Interaction):
 
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
-        if interaction.channel is None:
-            raise RuntimeError("No hay un canal disponible.")
-        await interaction.channel.send(embed=embed, view=MainPanel())
+        await channel.send(embed=embed, view=MainPanel())
         await interaction.followup.send("✅ Panel publicado.", ephemeral=True)
     except discord.Forbidden:
-        log.exception("Discord rechazó el embed del panel; intentando enviar versión simple")
-        try:
-            await interaction.channel.send(
-                content=(
-                    "**VΛLTRIX HTML • HTML & PAGE BUILDER**\n\n"
-                    "Selecciona el servicio que deseas utilizar.\n"
-                    "🔴 Copiar página • 👑 COPY ALL VIP PLUS\n"
-                    "Los archivos se entregan de forma privada."
-                ),
-                view=MainPanel()
-            )
-            await interaction.followup.send(
-                "✅ Panel publicado en formato simple. Si necesitas el diseño con embed, "
-                "activa también «Insertar enlaces» en los permisos de este canal.",
-                ephemeral=True
-            )
-        except discord.Forbidden:
-            log.exception("El canal también rechazó el mensaje simple")
-            await interaction.followup.send(
-                "❌ Discord también bloqueó los mensajes normales. Revisa «Ver canal» "
-                "y «Enviar mensajes» en los permisos específicos de este canal.",
-                ephemeral=True
-            )
+        log.exception("Discord rechazó publicar el panel en el canal %s", channel.id)
+        await interaction.followup.send(
+            "❌ Discord rechazó el envío. Revisa los permisos del canal y de su categoría.",
+            ephemeral=True
+        )
     except Exception:
         log.exception("Error publicando el panel")
         await interaction.followup.send(
