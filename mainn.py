@@ -165,6 +165,15 @@ def safe_name(value: str) -> str:
     return value[:40] or "valtrix-page"
 
 
+def safe_asset_path(url_path: str, fallback: str) -> str:
+    from urllib.parse import unquote
+    raw = unquote(url_path.split("?", 1)[0].split("#", 1)[0])
+    raw = raw.replace("\\", "/").lstrip("/")
+    parts = [p for p in raw.split("/") if p not in ("", ".", "..")]
+    clean = re.sub(r"[^a-zA-Z0-9._/-]+", "-", "/".join(parts)).strip("/")
+    return clean[:180] or fallback
+
+
 def create_page(title: str, description: str) -> discord.File:
     safe_title = html.escape(title)
     safe_description = html.escape(description)
@@ -295,16 +304,20 @@ class PageModal(discord.ui.Modal):
                         return await interaction.followup.send("❌ La página supera el límite de 1.5 MB.", ephemeral=True)
                     source = body.decode(response.charset or "utf-8", errors="replace")
 
-            soup = BeautifulSoup(source, "html.parser")
+            from urllib.parse import urljoin, urlparse
+            import mimetypes
 
-            # Importar solo el contenido estático; nunca formularios ni campos de contraseña.
+            soup = BeautifulSoup(source, "html.parser")
             removed_forms = len(soup.find_all("form"))
             for form in soup.find_all("form"):
                 form.decompose()
-            for field in soup.find_all("input"):
-                if (field.get("type") or "").lower() == "password":
+            for field in soup.find_all(["input", "textarea", "select"]):
+                field_type = (field.get("type") or "").lower()
+                if field_type == "password":
                     field.decompose()
 
+            # No se exportan scripts ejecutables ni manejadores inline.
+            # Se conservan HTML, CSS, imágenes, fuentes e iconos públicos del mismo host.
             for node in soup(["script", "iframe", "object", "embed"]):
                 node.decompose()
             for node in soup.find_all(True):
@@ -320,21 +333,151 @@ class PageModal(discord.ui.Modal):
                 title_node.string = page_title
                 soup.head.insert(0, title_node)
 
-            output = str(soup).encode("utf-8")
-            filename = safe_name(page_title)
+            base_url = current_url
+            origin = urlparse(base_url)
+            asset_map = {}
+            assets = {}
+            max_asset_bytes = 2_000_000
+            max_total_assets = 12_000_000
 
-            if self.vip:
-                memory = io.BytesIO()
-                with zipfile.ZipFile(memory, "w", zipfile.ZIP_DEFLATED) as archive:
-                    archive.writestr("index.html", output)
-                    archive.writestr("README.txt", "Importación HTML segura. Scripts, formularios e iframes fueron excluidos.")
-                memory.seek(0)
-                file = discord.File(memory, filename=f"{filename}.zip")
-            else:
-                file = discord.File(io.BytesIO(output), filename=f"{filename}.html")
+            async def fetch_asset(asset_url, suggested_name):
+                parsed_asset = urlparse(asset_url)
+                if parsed_asset.scheme not in ("http", "https") or parsed_asset.hostname != origin.hostname:
+                    return None
+                try:
+                    resolved_asset = await asyncio.wait_for(
+                        asyncio.get_running_loop().getaddrinfo(
+                            parsed_asset.hostname,
+                            parsed_asset.port or (443 if parsed_asset.scheme == "https" else 80),
+                            type=__import__("socket").SOCK_STREAM
+                        ),
+                        timeout=5
+                    )
+                    if not resolved_asset or any(
+                        not ipaddress.ip_address(item[4][0]).is_global for item in resolved_asset
+                    ):
+                        return None
+                    async with session.get(asset_url, allow_redirects=False) as asset_response:
+                        if asset_response.status != 200:
+                            return None
+                        ctype = asset_response.headers.get("Content-Type", "").lower()
+                        if any(x in ctype for x in ("text/html", "javascript", "json", "xml")):
+                            return None
+                        data = await asset_response.content.read(max_asset_bytes + 1)
+                        if not data or len(data) > max_asset_bytes:
+                            return None
+                        path = safe_asset_path(parsed_asset.path, suggested_name)
+                        if "." not in path.rsplit("/", 1)[-1]:
+                            ext = mimetypes.guess_extension(ctype.split(";", 1)[0]) or ""
+                            path += ext
+                        if path in assets:
+                            return path
+                        if sum(len(v) for v in assets.values()) + len(data) > max_total_assets:
+                            return None
+                        assets[path] = data
+                        return path
+                except Exception:
+                    return None
+
+            # Fetch same-origin stylesheets and rewrite their local URL references.
+            stylesheet_links = list(soup.find_all("link", href=True))
+            for link in stylesheet_links:
+                rel = [str(x).lower() for x in (link.get("rel") or [])]
+                if "stylesheet" not in rel:
+                    continue
+                asset_url = urljoin(base_url, link["href"])
+                path = await fetch_asset(asset_url, "style.css")
+                if path:
+                    css_path = path
+                    try:
+                        css_text = assets[css_path].decode("utf-8", errors="replace")
+                        css_url_base = asset_url
+                        urls = re.findall(r"url\((['\"]?)(.*?)\1\)", css_text, flags=re.I)
+                        for _, ref in urls:
+                            ref = ref.strip()
+                            if not ref or ref.startswith(("data:", "#")):
+                                continue
+                            local = await fetch_asset(urljoin(css_url_base, ref), "asset.bin")
+                            if local:
+                                css_text = css_text.replace(ref, "../" + local)
+                        assets[css_path] = css_text.encode("utf-8")
+                    except Exception:
+                        pass
+                    link["href"] = "../CSS/" + path
+                else:
+                    link.decompose()
+
+            # Images, icons and media referenced by standard HTML attributes.
+            for node in soup.find_all(["img", "source"]):
+                attr = "src" if node.has_attr("src") else "srcset"
+                if attr == "src" and node.get("src"):
+                    original = node["src"]
+                    local = await fetch_asset(urljoin(base_url, original), "image.bin")
+                    if local:
+                        node["src"] = "../ASSETS/" + local
+                elif node.get("srcset"):
+                    # srcset entries are retained only when already local/data URLs.
+                    candidates = []
+                    for item in node["srcset"].split(","):
+                        bits = item.strip().split()
+                        if bits and bits[0].startswith("data:"):
+                            candidates.append(item.strip())
+                    if candidates:
+                        node["srcset"] = ", ".join(candidates)
+                    else:
+                        node.attrs.pop("srcset", None)
+
+            # Download same-origin images and fonts referenced in inline CSS.
+            for node in soup.find_all(style=True):
+                style = node["style"]
+                for match in re.findall(r"url\((['\"]?)(.*?)\1\)", style, flags=re.I):
+                    ref = match[1].strip()
+                    if ref and not ref.startswith(("data:", "#")):
+                        local = await fetch_asset(urljoin(base_url, ref), "asset.bin")
+                        if local:
+                            style = style.replace(ref, "../ASSETS/" + local)
+                node["style"] = style
+
+            for style_node in soup.find_all("style"):
+                css_text = style_node.string or style_node.get_text()
+                for match in re.findall(r"url\((['\"]?)(.*?)\1\)", css_text, flags=re.I):
+                    ref = match[1].strip()
+                    if ref and not ref.startswith(("data:", "#")):
+                        local = await fetch_asset(urljoin(base_url, ref), "asset.bin")
+                        if local:
+                            css_text = css_text.replace(ref, "../ASSETS/" + local)
+                style_node.string = css_text
+
+            filename = safe_name(page_title)
+            html_output = str(soup).encode("utf-8")
+            memory = io.BytesIO()
+            with zipfile.ZipFile(memory, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("HTML/index.html", html_output)
+                archive.writestr("README.txt",
+                    "VΛLTRIX HTML export\n"
+                    "Incluye HTML y recursos estáticos del mismo dominio.\n"
+                    "Los scripts ejecutables, formularios y campos de contraseña se excluyeron.\n"
+                    "El código privado del servidor no se puede obtener desde una URL pública.\n"
+                )
+                for asset_path, data in assets.items():
+                    folder = "CSS/" if asset_path.lower().endswith(".css") else "ASSETS/"
+                    archive.writestr(folder + asset_path, data)
+                archive.writestr("CSS/README.txt", "Las hojas de estilo externas descargadas se guardan aquí cuando están disponibles.")
+                archive.writestr("JS/README.txt", "Los scripts ejecutables no se exportan en esta modalidad segura.")
+                archive.writestr("ASSETS/README.txt", "Imágenes, fuentes e iconos públicos del mismo dominio.")
+            memory.seek(0)
+            file = discord.File(memory, filename=f"{filename}-VALTRIX.zip")
+            export_summary = (
+                f"✅ **Proyecto organizado.**\n"
+                f"• HTML: 1 archivo\n"
+                f"• Recursos estáticos descargados: {len(assets)}\n"
+                f"• Formularios eliminados: {removed_forms}\n"
+                f"• Scripts ejecutables excluidos por seguridad.\n"
+                f"• Recursos externos de otros dominios no se descargan."
+            )
 
             await interaction.followup.send(
-                f"✅ **Archivo preparado.**\nSe importó el contenido estático. Se quitaron {removed_forms} formulario(s), campos de contraseña, scripts e iframes para evitar la captura de datos. Los recursos externos no se descargan.",
+                export_summary,
                 file=file,
                 ephemeral=True
             )
