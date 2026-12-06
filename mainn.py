@@ -44,6 +44,13 @@ def init_database():
                 enabled INTEGER NOT NULL DEFAULT 1
             )
         """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS free_settings (
+                guild_id INTEGER PRIMARY KEY,
+                role_id INTEGER,
+                enabled INTEGER NOT NULL DEFAULT 1
+            )
+        """)
         db.commit()
 
 
@@ -74,6 +81,43 @@ def save_vip_settings(guild_id: int, role_id=None, enabled=None):
             (guild_id, new_role, int(new_enabled))
         )
         db.commit()
+
+
+def get_free_settings(guild_id: int):
+    with sqlite3.connect(DB_PATH) as db:
+        row = db.execute(
+            "SELECT role_id, enabled FROM free_settings WHERE guild_id = ?",
+            (guild_id,)
+        ).fetchone()
+    if row is None:
+        return None, True
+    return row[0], bool(row[1])
+
+
+def save_free_settings(guild_id: int, role_id=None, enabled=None):
+    current_role, current_enabled = get_free_settings(guild_id)
+    new_role = role_id if role_id is not None else current_role
+    new_enabled = enabled if enabled is not None else current_enabled
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute(
+            """INSERT INTO free_settings (guild_id, role_id, enabled)
+               VALUES (?, ?, ?)
+               ON CONFLICT(guild_id) DO UPDATE SET
+                 role_id = excluded.role_id,
+                 enabled = excluded.enabled""",
+            (guild_id, new_role, int(new_enabled))
+        )
+        db.commit()
+
+
+def member_has_free(member: discord.Member) -> bool:
+    role_id, enabled = get_free_settings(member.guild.id)
+    if not enabled:
+        return False
+    if role_id is None:
+        return True
+    role = member.guild.get_role(role_id)
+    return role is not None and role in member.roles
 
 
 def vip_is_enabled(guild: discord.Guild) -> bool:
@@ -363,56 +407,32 @@ class CloseTicketButton(discord.ui.Button):
                 ephemeral=True
             )
 
-        await interaction.response.defer(ephemeral=True, thinking=True)
-
-        # Primero marca el canal como cerrado: esto requiere Gestionar canales.
-        try:
-            closed_name = channel.name
-            if not closed_name.startswith("cerrado-"):
-                await channel.edit(
-                    name=f"cerrado-{closed_name}"[:100],
-                    topic=f"valtrix-owner:{owner_id or 'unknown'} | valtrix-closed",
-                    reason="Ticket VΛLTRIX HTML cerrado"
-                )
-        except discord.Forbidden:
-            log.exception("Discord denegó editar el canal del ticket")
-            return await interaction.followup.send(
-                "❌ Discord denegó editar el canal. Comprueba **Gestionar canales** y que el permiso no esté denegado en la categoría o canal.",
+        bot_member = guild.me or (guild.get_member(bot.user.id) if bot.user else None)
+        if bot_member is None or not channel.permissions_for(bot_member).manage_channels:
+            return await interaction.response.send_message(
+                "❌ El bot necesita **Gestionar canales** en este ticket para borrarlo.",
                 ephemeral=True
             )
-        except discord.HTTPException:
-            log.exception("No se pudo marcar el ticket como cerrado")
-            return await interaction.followup.send("❌ Discord no pudo marcar el ticket como cerrado.", ephemeral=True)
 
-        # Retirar al creador requiere además Gestionar roles a nivel del servidor.
-        member = guild.get_member(owner_id) if owner_id else None
-        if member is not None:
+        await interaction.response.send_message(
+            "🔒 Ticket cerrado. Este canal se eliminará automáticamente en **5 segundos**.",
+            ephemeral=True
+        )
+        try:
+            await channel.send("🔒 **Ticket cerrado.** Este canal se eliminará en 5 segundos.")
+            await asyncio.sleep(5)
+            await channel.delete(reason=f"Ticket VΛLTRIX HTML cerrado por {interaction.user}")
+        except discord.Forbidden:
+            log.exception("Discord denegó borrar el ticket")
             try:
-                await channel.set_permissions(
-                    member,
-                    view_channel=False,
-                    send_messages=False,
-                    reason="Ticket VΛLTRIX HTML cerrado"
-                )
-            except discord.Forbidden:
-                log.exception("Falta Gestionar roles para retirar acceso al ticket")
-                await channel.send(
-                    "🔒 **Ticket marcado como cerrado**, pero no se pudo retirar el acceso del creador. "
-                    "El bot necesita también el permiso de servidor **Gestionar roles**."
-                )
-                return await interaction.followup.send(
-                    "⚠️ El ticket quedó marcado como cerrado, pero el creador aún puede verlo. Dale al bot **Gestionar roles** en el servidor para ocultárselo.",
+                await interaction.followup.send(
+                    "❌ Discord no permitió borrar el canal. Revisa **Gestionar canales** en el rol del bot y los permisos de la categoría.",
                     ephemeral=True
                 )
             except discord.HTTPException:
-                log.exception("Error retirando acceso del creador")
-                return await interaction.followup.send(
-                    "⚠️ El ticket está marcado como cerrado, pero no pude retirar el acceso del creador.",
-                    ephemeral=True
-                )
-
-        await channel.send("🔒 **Ticket cerrado.** El acceso del creador ha sido retirado.")
-        await interaction.followup.send("✅ Ticket cerrado correctamente.", ephemeral=True)
+                pass
+        except discord.HTTPException:
+            log.exception("No se pudo borrar el ticket")
 
 class TicketView(discord.ui.View):
     def __init__(self):
@@ -432,6 +452,10 @@ async def create_ticket(interaction: discord.Interaction, vip: bool = False):
             return await interaction.response.send_message(
                 "👑 El acceso VIP PLUS está desactivado o necesitas el rol configurado por administración.", ephemeral=True
             )
+    elif not member_has_free(interaction.user):
+        return await interaction.response.send_message(
+            "🌐 El acceso FREE está desactivado o necesitas el rol configurado por administración.", ephemeral=True
+        )
 
     category = get_ticket_category(guild)
     if category is None:
@@ -583,6 +607,69 @@ async def vipconfig_error(interaction: discord.Interaction, error: app_commands.
     else:
         log.exception("Error en /vipconfig", exc_info=error)
         message = "❌ No se pudo actualizar la configuración VIP."
+    if interaction.response.is_done():
+        await interaction.followup.send(message, ephemeral=True)
+    else:
+        await interaction.response.send_message(message, ephemeral=True)
+
+
+@bot.tree.command(
+    name="rolesconfig",
+    description="Configura roles y acceso de FREE y VIP PLUS",
+    guild=discord.Object(id=GUILD_ID)
+)
+@app_commands.checks.has_permissions(administrator=True)
+@app_commands.describe(
+    free_rol="Rol que podrá usar FREE; vacío = todos",
+    vip_rol="Rol que podrá usar VIP PLUS",
+    free_activo="Activa o desactiva el servicio FREE",
+    vip_activo="Activa o desactiva el servicio VIP PLUS"
+)
+async def rolesconfig(
+    interaction: discord.Interaction,
+    free_rol: discord.Role = None,
+    vip_rol: discord.Role = None,
+    free_activo: bool = None,
+    vip_activo: bool = None
+):
+    if interaction.guild is None:
+        return await interaction.response.send_message("Usa este comando dentro del servidor.", ephemeral=True)
+
+    if free_rol is not None or free_activo is not None:
+        save_free_settings(
+            interaction.guild.id,
+            role_id=free_rol.id if free_rol is not None else None,
+            enabled=free_activo
+        )
+    if vip_rol is not None or vip_activo is not None:
+        save_vip_settings(
+            interaction.guild.id,
+            role_id=vip_rol.id if vip_rol is not None else None,
+            enabled=vip_activo
+        )
+
+    free_role_id, free_enabled = get_free_settings(interaction.guild.id)
+    vip_role_id, vip_enabled = get_vip_settings(interaction.guild.id)
+    free_role = interaction.guild.get_role(free_role_id) if free_role_id else None
+    vip_role = interaction.guild.get_role(vip_role_id) if vip_role_id else get_vip_role(interaction.guild)
+    free_role_text = free_role.mention if free_role else ("Todos" if free_role_id is None else "Rol no encontrado")
+    vip_role_text = vip_role.mention if vip_role else "No configurado"
+    await interaction.response.send_message(
+        "**Configuración de VΛLTRIX HTML**\n"
+        f"🌐 FREE: {'🟢 Activado' if free_enabled else '🔴 Desactivado'} | Rol: {free_role_text}\n"
+        f"👑 VIP PLUS: {'🟢 Activado' if vip_enabled else '🔴 Desactivado'} | Rol: {vip_role_text}\n\n"
+        "Ejecuta /rolesconfig sin opciones para consultar la configuración.",
+        ephemeral=True
+    )
+
+
+@rolesconfig.error
+async def rolesconfig_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
+    if isinstance(error, app_commands.MissingPermissions):
+        message = "❌ Solo administradores pueden configurar los roles."
+    else:
+        log.exception("Error en /rolesconfig", exc_info=error)
+        message = "❌ No se pudo actualizar la configuración de roles."
     if interaction.response.is_done():
         await interaction.followup.send(message, ephemeral=True)
     else:
