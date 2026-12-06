@@ -10,6 +10,7 @@ import sqlite3
 import discord
 from discord.ext import commands
 from discord import app_commands
+from typing import Optional
 
 # VΛLTRIX HTML — configuración
 TOKEN = os.getenv("DISCORD_TOKEN", "").strip()
@@ -771,41 +772,49 @@ async def vipconfig_error(interaction: discord.Interaction, error: app_commands.
 )
 async def rolesconfig(
     interaction: discord.Interaction,
-    free_rol: discord.Role = None,
-    vip_rol: discord.Role = None,
-    free_activo: bool = None,
-    vip_activo: bool = None
-):
-    if interaction.guild is None:
-        return await interaction.response.send_message("Usa este comando dentro del servidor.", ephemeral=True)
+    free_rol: Optional[discord.Role] = None,
+    vip_rol: Optional[discord.Role] = None,
+    free_activo: Optional[bool] = None,
+    vip_activo: Optional[bool] = None
+): 
+    # Reconocer la interacción de inmediato para evitar "La aplicación no respondió".
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    try:
+        if interaction.guild is None:
+            return await interaction.followup.send("Usa este comando dentro del servidor.", ephemeral=True)
 
-    if free_rol is not None or free_activo is not None:
-        save_free_settings(
-            interaction.guild.id,
-            role_id=free_rol.id if free_rol is not None else None,
-            enabled=free_activo
+        if free_rol is not None or free_activo is not None:
+            save_free_settings(
+                interaction.guild.id,
+                role_id=free_rol.id if free_rol is not None else None,
+                enabled=free_activo
+            )
+        if vip_rol is not None or vip_activo is not None:
+            save_vip_settings(
+                interaction.guild.id,
+                role_id=vip_rol.id if vip_rol is not None else None,
+                enabled=vip_activo
+            )
+
+        free_role_id, free_enabled = get_free_settings(interaction.guild.id)
+        vip_role_id, vip_enabled = get_vip_settings(interaction.guild.id)
+        free_role = interaction.guild.get_role(free_role_id) if free_role_id else None
+        vip_role = interaction.guild.get_role(vip_role_id) if vip_role_id else get_vip_role(interaction.guild)
+        free_role_text = free_role.mention if free_role else ("Todos" if free_role_id is None else "Rol no encontrado")
+        vip_role_text = vip_role.mention if vip_role else "No configurado"
+        await interaction.followup.send(
+            "**Configuración de VΛLTRIX HTML**\\n"
+            f"🌐 FREE: {'🟢 Activado' if free_enabled else '🔴 Desactivado'} | Rol: {free_role_text}\\n"
+            f"👑 VIP PLUS: {'🟢 Activado' if vip_enabled else '🔴 Desactivado'} | Rol: {vip_role_text}\\n\\n"
+            "Ejecuta /rolesconfig sin opciones para consultar la configuración.",
+            ephemeral=True
         )
-    if vip_rol is not None or vip_activo is not None:
-        save_vip_settings(
-            interaction.guild.id,
-            role_id=vip_rol.id if vip_rol is not None else None,
-            enabled=vip_activo
+    except Exception:
+        log.exception("Error interno en /rolesconfig")
+        await interaction.followup.send(
+            "❌ No se pudo guardar la configuración. Revisa los registros de Railway.",
+            ephemeral=True
         )
-
-    free_role_id, free_enabled = get_free_settings(interaction.guild.id)
-    vip_role_id, vip_enabled = get_vip_settings(interaction.guild.id)
-    free_role = interaction.guild.get_role(free_role_id) if free_role_id else None
-    vip_role = interaction.guild.get_role(vip_role_id) if vip_role_id else get_vip_role(interaction.guild)
-    free_role_text = free_role.mention if free_role else ("Todos" if free_role_id is None else "Rol no encontrado")
-    vip_role_text = vip_role.mention if vip_role else "No configurado"
-    await interaction.response.send_message(
-        "**Configuración de VΛLTRIX HTML**\n"
-        f"🌐 FREE: {'🟢 Activado' if free_enabled else '🔴 Desactivado'} | Rol: {free_role_text}\n"
-        f"👑 VIP PLUS: {'🟢 Activado' if vip_enabled else '🔴 Desactivado'} | Rol: {vip_role_text}\n\n"
-        "Ejecuta /rolesconfig sin opciones para consultar la configuración.",
-        ephemeral=True
-    )
-
 
 @rolesconfig.error
 async def rolesconfig_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
