@@ -5,6 +5,7 @@ import html
 import zipfile
 import logging
 import asyncio
+import sqlite3
 
 import discord
 from discord.ext import commands
@@ -16,6 +17,7 @@ GUILD_ID = 1419519314226319472
 TICKET_CATEGORY_ID = 1578874570453025008
 VIP_ROLE_ID = 1578874887265853443
 VIP_ROLE_NAME = "🖤・𝐕𝐈𝐏 𝐏𝐋𝐔𝐒"
+DB_PATH = os.getenv("VALTRIX_DB_PATH", "/data/valtrix.sqlite3")
 COLOR = 0xD93648
 
 logging.basicConfig(
@@ -32,17 +34,74 @@ intents.guilds = True
 intents.members = True
 
 
+def init_database():
+    os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS vip_settings (
+                guild_id INTEGER PRIMARY KEY,
+                role_id INTEGER,
+                enabled INTEGER NOT NULL DEFAULT 1
+            )
+        """)
+        db.commit()
+
+
+def get_vip_settings(guild_id: int):
+    with sqlite3.connect(DB_PATH) as db:
+        row = db.execute(
+            "SELECT role_id, enabled FROM vip_settings WHERE guild_id = ?",
+            (guild_id,)
+        ).fetchone()
+    if row is None:
+        return None, True
+    return row[0], bool(row[1])
+
+
+def save_vip_settings(guild_id: int, role_id=None, enabled=None):
+    current_role, current_enabled = get_vip_settings(guild_id)
+    if current_role is None and role_id is None:
+        current_role = VIP_ROLE_ID or None
+    new_role = role_id if role_id is not None else current_role
+    new_enabled = enabled if enabled is not None else current_enabled
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute(
+            """INSERT INTO vip_settings (guild_id, role_id, enabled)
+               VALUES (?, ?, ?)
+               ON CONFLICT(guild_id) DO UPDATE SET
+                 role_id = excluded.role_id,
+                 enabled = excluded.enabled""",
+            (guild_id, new_role, int(new_enabled))
+        )
+        db.commit()
+
+
+def vip_is_enabled(guild: discord.Guild) -> bool:
+    return get_vip_settings(guild.id)[1]
+
+
 def get_vip_role(guild: discord.Guild):
-    role = guild.get_role(VIP_ROLE_ID)
+    configured_role_id, _ = get_vip_settings(guild.id)
+    role_id = configured_role_id if configured_role_id is not None else VIP_ROLE_ID
+    role = guild.get_role(role_id) if role_id else None
     if role is not None:
         return role
-    role = discord.utils.get(guild.roles, name=VIP_ROLE_NAME)
-    if role is not None:
-        return role
-    return next(
-        (r for r in guild.roles if "vip" in r.name.casefold() and "plus" in r.name.casefold()),
-        None
-    )
+    if configured_role_id is None:
+        role = discord.utils.get(guild.roles, name=VIP_ROLE_NAME)
+        if role is not None:
+            return role
+        return next(
+            (r for r in guild.roles if "vip" in r.name.casefold() and "plus" in r.name.casefold()),
+            None
+        )
+    return None
+
+
+def member_has_vip(member: discord.Member) -> bool:
+    if not vip_is_enabled(member.guild):
+        return False
+    role = get_vip_role(member.guild)
+    return role is not None and role in member.roles
 
 
 def get_ticket_category(guild: discord.Guild):
@@ -104,9 +163,8 @@ class PageModal(discord.ui.Modal):
 
         try:
             if self.vip:
-                role = get_vip_role(interaction.guild) if interaction.guild else None
-                if role is None or not isinstance(interaction.user, discord.Member) or role not in interaction.user.roles:
-                    return await interaction.followup.send("👑 Necesitas el rol VIP PLUS.", ephemeral=True)
+                if not isinstance(interaction.user, discord.Member) or not member_has_vip(interaction.user):
+                    return await interaction.followup.send("👑 El acceso VIP PLUS está desactivado o necesitas el rol configurado por administración.", ephemeral=True)
 
             from urllib.parse import urlparse
             from aiohttp import ClientSession, ClientTimeout
@@ -216,10 +274,9 @@ class StartButton(discord.ui.Button):
 
     async def callback(self, interaction: discord.Interaction):
         if self.vip:
-            role = get_vip_role(interaction.guild) if interaction.guild else None
-            if role is None or not isinstance(interaction.user, discord.Member) or role not in interaction.user.roles:
+            if not isinstance(interaction.user, discord.Member) or not member_has_vip(interaction.user):
                 return await interaction.response.send_message(
-                    "👑 Necesitas el rol VIP PLUS.", ephemeral=True
+                    "👑 El acceso VIP PLUS está desactivado o necesitas el rol configurado por administración.", ephemeral=True
                 )
         await interaction.response.send_modal(PageModal(self.vip))
 
@@ -308,10 +365,9 @@ async def create_ticket(interaction: discord.Interaction, vip: bool = False):
         )
 
     if vip:
-        role = get_vip_role(guild)
-        if role is None or role not in interaction.user.roles:
+        if not member_has_vip(interaction.user):
             return await interaction.response.send_message(
-                "👑 Necesitas el rol VIP PLUS.", ephemeral=True
+                "👑 El acceso VIP PLUS está desactivado o necesitas el rol configurado por administración.", ephemeral=True
             )
 
     category = get_ticket_category(guild)
@@ -418,6 +474,56 @@ class ValtrixBot(commands.Bot):
 
 
 bot = ValtrixBot(command_prefix="!", intents=intents)
+init_database()
+
+
+@bot.tree.command(
+    name="vipconfig",
+    description="Configurar el rol y activar o desactivar VIP PLUS",
+    guild=discord.Object(id=GUILD_ID)
+)
+@app_commands.checks.has_permissions(administrator=True)
+@app_commands.describe(
+    rol="Único rol que tendrá acceso a VIP PLUS",
+    activar="Activa o desactiva el botón y el acceso VIP PLUS"
+)
+async def vipconfig(
+    interaction: discord.Interaction,
+    rol: discord.Role = None,
+    activar: bool = None
+):
+    if interaction.guild is None:
+        return await interaction.response.send_message("Usa este comando dentro del servidor.", ephemeral=True)
+
+    if rol is not None or activar is not None:
+        save_vip_settings(
+            interaction.guild.id,
+            role_id=rol.id if rol is not None else None,
+            enabled=activar
+        )
+
+    role_id, enabled = get_vip_settings(interaction.guild.id)
+    role = interaction.guild.get_role(role_id) if role_id else get_vip_role(interaction.guild)
+    role_text = role.mention if role else "No configurado"
+    state_text = "🟢 Activado" if enabled else "🔴 Desactivado"
+    await interaction.response.send_message(
+        f"**Configuración VIP PLUS**\nRol autorizado: {role_text}\nEstado: {state_text}\n\n"
+        "Puedes configurar rol y estado con /vipconfig, o solo cambiar activar.",
+        ephemeral=True
+    )
+
+
+@vipconfig.error
+async def vipconfig_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
+    if isinstance(error, app_commands.MissingPermissions):
+        message = "❌ Solo administradores pueden configurar VIP PLUS."
+    else:
+        log.exception("Error en /vipconfig", exc_info=error)
+        message = "❌ No se pudo actualizar la configuración VIP."
+    if interaction.response.is_done():
+        await interaction.followup.send(message, ephemeral=True)
+    else:
+        await interaction.response.send_message(message, ephemeral=True)
 
 
 @bot.tree.command(
