@@ -951,10 +951,17 @@ async def pnl(interaction: discord.Interaction):
         title="VΛLTRIX HTML",
         description=(
             "🌐 **HTML & PAGE BUILDER**\n\n"
-            "Selecciona tu servicio:\n\n"
-            "🔴 **Copiar página**\nServicio normal.\n\n"
-            "👑 **COPY ALL • VIP PLUS**\nAcceso exclusivo VIP PLUS.\n\n"
-            "Los archivos se entregan de forma privada.\n\n"
+            "Selecciona el nivel de acceso disponible:\n\n"
+            "🌐 **FREE • HTML**\n"
+            "Para miembros con el rol FREE autorizado. Exporta un único archivo HTML; mantiene los enlaces públicos originales, sin descargar CSS ni recursos. Los formularios quedan desactivados y muestran un aviso informativo.\n\n"
+            "👑 **VIP PLUS • EXPORTACIÓN AVANZADA**\n"
+            "Solo para miembros con el rol VIP PLUS configurado. Exporta HTML, hojas CSS y recursos estáticos públicos del mismo dominio. Permite elegir entrega en ZIP o archivos separados.\n\n"
+            "📦 **FORMATOS DE ENTREGA**\n"
+            "1 • ZIP: paquete organizado.\n"
+            "2 • Separados: adjuntos individuales.\n\n"
+            "🔒 **ACCESO DEL SERVIDOR**\n"
+            "Debes pertenecer a **V A L T R I X 🎀** para utilizar el servicio.\n\n"
+            "Los formularios, scripts ejecutables y funciones de captura de datos se excluyen por seguridad.\n\n"
             "━━━━━━━━━━━━━━━━━━\nPowered by VΛLTRIX"
         ),
         color=COLOR
