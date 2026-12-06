@@ -248,7 +248,7 @@ class PageModal(discord.ui.Modal):
                 file = discord.File(io.BytesIO(output), filename=f"{filename}.html")
 
             await interaction.followup.send(
-                f"✅ **Archivo preparado.**\\nSe importó el contenido estático. Se quitaron {removed_forms} formulario(s), campos de contraseña, scripts e iframes para evitar la captura de datos. Los recursos externos no se descargan.",
+                f"✅ **Archivo preparado.**\nSe importó el contenido estático. Se quitaron {removed_forms} formulario(s), campos de contraseña, scripts e iframes para evitar la captura de datos. Los recursos externos no se descargan.",
                 file=file,
                 ephemeral=True
             )
