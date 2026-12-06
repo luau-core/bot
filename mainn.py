@@ -1,5 +1,6 @@
 import os
 import io
+import base64
 import re
 import html
 import zipfile
@@ -205,7 +206,7 @@ async def run_vip_ai_audit(page_url: str, html_source: str, asset_paths: list[st
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("AI_NOT_CONFIGURED")
-    model = os.getenv("OPENAI_MODEL", "gpt-5").strip() or "gpt-5"
+    model = os.getenv("OPENAI_MODEL", "gpt-6.2-astra").strip() or "gpt-6.2-astra"
     try:
         import aiohttp
     except ImportError as exc:
@@ -545,81 +546,82 @@ class PageModal(discord.ui.Modal):
                 except Exception:
                     return None
 
-            # Fetch same-origin stylesheets and rewrite their local URL references.
+            def local_asset_reference(local_path: str) -> str:
+                if self.vip:
+                    return "../ASSETS/" + local_path
+                content = assets.get(local_path)
+                if content is None:
+                    return ""
+                mime = mimetypes.guess_type(local_path)[0] or "application/octet-stream"
+                encoded = base64.b64encode(content).decode("ascii")
+                return f"data:{mime};base64,{encoded}"
+
+            # FREE: CSS y recursos públicos se incrustan dentro del único HTML.
+            # VIP PLUS: se guardan en carpetas y se enlazan como archivos separados.
             stylesheet_links = list(soup.find_all("link", href=True))
             for link in stylesheet_links:
-                if not self.vip:
-                    continue
                 rel = [str(x).lower() for x in (link.get("rel") or [])]
                 if "stylesheet" not in rel:
                     continue
                 asset_url = urljoin(base_url, link["href"])
                 path = await fetch_asset(asset_url, "style.css")
-                if path:
-                    css_path = path
-                    try:
-                        css_text = assets[css_path].decode("utf-8", errors="replace")
-                        css_url_base = asset_url
-                        urls = re.findall(r"url\((['\"]?)(.*?)\1\)", css_text, flags=re.I)
-                        for _, ref in urls:
-                            ref = ref.strip()
-                            if not ref or ref.startswith(("data:", "#")):
-                                continue
-                            local = await fetch_asset(urljoin(css_url_base, ref), "asset.bin")
-                            if local:
-                                css_text = css_text.replace(ref, "../ASSETS/" + local)
-                        assets[css_path] = css_text.encode("utf-8")
-                    except Exception:
-                        pass
+                if not path:
+                    continue
+                css_text = assets[path].decode("utf-8", errors="replace")
+                urls = re.findall(r"url\((['\"]?)(.*?)\1\)", css_text, flags=re.I)
+                for _, ref in urls:
+                    ref = ref.strip()
+                    if not ref or ref.startswith(("data:", "#")):
+                        continue
+                    local = await fetch_asset(urljoin(asset_url, ref), "asset.bin")
+                    if local:
+                        replacement = local_asset_reference(local)
+                        if replacement:
+                            css_text = css_text.replace(ref, replacement)
+                if self.vip:
+                    assets[path] = css_text.encode("utf-8")
                     link["href"] = "../CSS/" + path
                 else:
-                    link.decompose()
+                    style_tag = soup.new_tag("style")
+                    style_tag.string = css_text
+                    link.replace_with(style_tag)
 
-            # Images, icons and media referenced by standard HTML attributes.
+            # Imágenes y recursos referenciados desde atributos HTML.
             for node in soup.find_all(["img", "source"]):
-                if not self.vip:
-                    continue
-                attr = "src" if node.has_attr("src") else "srcset"
-                if attr == "src" and node.get("src"):
-                    original = node["src"]
-                    local = await fetch_asset(urljoin(base_url, original), "image.bin")
+                if node.get("src"):
+                    local = await fetch_asset(urljoin(base_url, node["src"]), "image.bin")
                     if local:
-                        node["src"] = "../ASSETS/" + local
-                elif node.get("srcset"):
-                    # srcset entries are retained only when already local/data URLs.
-                    candidates = []
-                    for item in node["srcset"].split(","):
-                        bits = item.strip().split()
-                        if bits and bits[0].startswith("data:"):
-                            candidates.append(item.strip())
-                    if candidates:
-                        node["srcset"] = ", ".join(candidates)
-                    else:
+                        replacement = local_asset_reference(local)
+                        if replacement:
+                            node["src"] = replacement
+                if node.get("srcset"):
+                    if not self.vip:
+                        # srcset se elimina para evitar referencias rotas en el HTML autónomo.
                         node.attrs.pop("srcset", None)
 
-            # Download same-origin images and fonts referenced in inline CSS.
+            # Recursos usados por estilos inline y bloques <style>.
             for node in soup.find_all(style=True):
-                if not self.vip:
-                    continue
                 style = node["style"]
                 for match in re.findall(r"url\((['\"]?)(.*?)\1\)", style, flags=re.I):
                     ref = match[1].strip()
                     if ref and not ref.startswith(("data:", "#")):
                         local = await fetch_asset(urljoin(base_url, ref), "asset.bin")
                         if local:
-                            style = style.replace(ref, "../ASSETS/" + local)
+                            replacement = local_asset_reference(local)
+                            if replacement:
+                                style = style.replace(ref, replacement)
                 node["style"] = style
 
             for style_node in soup.find_all("style"):
-                if not self.vip:
-                    continue
                 css_text = style_node.string or style_node.get_text()
                 for match in re.findall(r"url\((['\"]?)(.*?)\1\)", css_text, flags=re.I):
                     ref = match[1].strip()
                     if ref and not ref.startswith(("data:", "#")):
                         local = await fetch_asset(urljoin(base_url, ref), "asset.bin")
                         if local:
-                            css_text = css_text.replace(ref, "../ASSETS/" + local)
+                            replacement = local_asset_reference(local)
+                            if replacement:
+                                css_text = css_text.replace(ref, replacement)
                 style_node.string = css_text
 
             filename = safe_name(page_title)
@@ -1081,7 +1083,7 @@ async def pnl(interaction: discord.Interaction):
             "🌐 **FREE • HTML**\n"
             "Para miembros con el rol FREE autorizado. Exporta un único archivo HTML; mantiene los enlaces públicos originales, sin descargar CSS ni recursos. Los formularios quedan desactivados y muestran un aviso informativo.\n\n"
             "👑 **VIP PLUS • EXPORTACIÓN AVANZADA**\n"
-            "Solo para miembros con el rol VIP PLUS configurado. Exporta HTML, hojas CSS y recursos estáticos públicos del mismo dominio. Permite elegir entrega en ZIP o archivos separados.\n\n"
+            "Solo para miembros con el rol VIP PLUS configurado. Exporta HTML, hojas CSS y recursos estáticos públicos del mismo dominio. La IA avanzada GPT-6.2 Astra analiza la estructura, detecta recursos ausentes y genera un informe técnico y un prompt maestro para reconstrucción original. Permite elegir entrega en ZIP o archivos separados.\n\n"
             "📦 **FORMATOS DE ENTREGA**\n"
             "1 • ZIP: paquete organizado.\n"
             "2 • Separados: adjuntos individuales.\n\n"
