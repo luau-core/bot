@@ -186,6 +186,75 @@ class StartView(discord.ui.View):
         self.add_item(StartButton(vip))
 
 
+class CloseTicketButton(discord.ui.Button):
+    def __init__(self):
+        super().__init__(
+            label="Cerrar ticket",
+            emoji="🔒",
+            style=discord.ButtonStyle.danger,
+            custom_id="valtrix:ticket:close"
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        channel = interaction.channel
+        guild = interaction.guild
+        if not isinstance(channel, discord.TextChannel) or guild is None:
+            return await interaction.response.send_message(
+                "❌ Este botón solo funciona dentro de un ticket.", ephemeral=True
+            )
+
+        owner_id = None
+        if channel.topic:
+            match = re.search(r"valtrix-owner:(\\d+)", channel.topic)
+            if match:
+                owner_id = int(match.group(1))
+
+        is_admin = isinstance(interaction.user, discord.Member) and interaction.user.guild_permissions.manage_channels
+        if owner_id != interaction.user.id and not is_admin:
+            return await interaction.response.send_message(
+                "❌ Solo quien abrió el ticket o un administrador puede cerrarlo.",
+                ephemeral=True
+            )
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            member = guild.get_member(owner_id) if owner_id else None
+            if member is not None:
+                await channel.set_permissions(
+                    member,
+                    view_channel=False,
+                    send_messages=False,
+                    reason="Ticket VΛLTRIX HTML cerrado"
+                )
+            closed_name = channel.name
+            if not closed_name.startswith("cerrado-"):
+                await channel.edit(
+                    name=f"cerrado-{closed_name}"[:100],
+                    topic=f"valtrix-closed:{owner_id or 'unknown'}",
+                    reason="Ticket VΛLTRIX HTML cerrado"
+                )
+            await channel.send("🔒 **Ticket cerrado.** El acceso del creador ha sido retirado.")
+            await interaction.followup.send("✅ Ticket cerrado.", ephemeral=True)
+        except discord.Forbidden:
+            log.exception("Permisos insuficientes al cerrar ticket")
+            await interaction.followup.send(
+                "❌ Me falta el permiso Gestionar canales para cerrar este ticket.",
+                ephemeral=True
+            )
+        except discord.HTTPException:
+            log.exception("Error cerrando ticket")
+            await interaction.followup.send(
+                "❌ Discord no pudo cerrar el ticket. Inténtalo de nuevo.",
+                ephemeral=True
+            )
+
+
+class TicketView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.add_item(CloseTicketButton())
+
+
 async def create_ticket(interaction: discord.Interaction, vip: bool = False):
     guild = interaction.guild
     if guild is None or not isinstance(interaction.user, discord.Member):
@@ -253,6 +322,7 @@ async def create_ticket(interaction: discord.Interaction, vip: bool = False):
             color=COLOR
         )
         await channel.send(content=interaction.user.mention, embed=embed, view=StartView(vip))
+        await channel.send("Cuando termines, puedes cerrar tu ticket:", view=TicketView())
         await interaction.followup.send(f"✅ Ticket creado: {channel.mention}", ephemeral=True)
     except discord.Forbidden:
         log.exception("Permisos insuficientes al crear ticket")
@@ -292,6 +362,7 @@ class ValtrixBot(commands.Bot):
         self.add_view(MainPanel())
         self.add_view(StartView(False))
         self.add_view(StartView(True))
+        self.add_view(TicketView())
         guild = discord.Object(id=GUILD_ID)
         try:
             synced = await self.tree.sync(guild=guild)
