@@ -194,14 +194,56 @@ class PageModal(discord.ui.Modal):
             if not addresses or any(not ipaddress.ip_address(item[4][0]).is_global for item in addresses):
                 return await interaction.followup.send("❌ Esa dirección no es pública y no se puede importar.", ephemeral=True)
 
-            timeout = ClientTimeout(total=35, connect=10, sock_read=20)
-            async with ClientSession(timeout=timeout, headers={"User-Agent": "ValtrixHTML/1.0"}) as session:
-                async with session.get(raw_url, allow_redirects=False) as response:
-                    if response.status != 200:
-                        return await interaction.followup.send(
-                            f"❌ La página respondió con HTTP {response.status}. Comprueba que el enlace sea público y directo.",
-                            ephemeral=True
+            from urllib.parse import urljoin, urlparse
+
+            timeout = ClientTimeout(total=45, connect=10, sock_read=20)
+            current_url = raw_url
+            redirect_codes = {301, 302, 303, 307, 308}
+
+            async with ClientSession(timeout=timeout, headers={"User-Agent": "Mozilla/5.0 (compatible; ValtrixHTML/1.0)"}) as session:
+                response = None
+                for hop in range(6):
+                    # Validar DNS de cada destino, incluidos los destinos de redirección.
+                    current = urlparse(current_url)
+                    current_host = current.hostname
+                    current_port = current.port or (443 if current.scheme == "https" else 80)
+                    if current.scheme not in ("http", "https") or not current_host:
+                        return await interaction.followup.send("❌ La redirección apunta a una URL no válida.", ephemeral=True)
+
+                    try:
+                        resolved = await asyncio.wait_for(
+                            asyncio.get_running_loop().getaddrinfo(
+                                current_host, current_port,
+                                type=__import__("socket").SOCK_STREAM
+                            ),
+                            timeout=8
                         )
+                    except Exception:
+                        return await interaction.followup.send("❌ No pude resolver el destino de la página.", ephemeral=True)
+
+                    if not resolved or any(not ipaddress.ip_address(item[4][0]).is_global for item in resolved):
+                        return await interaction.followup.send("❌ La página intenta redirigir a una dirección privada o no pública.", ephemeral=True)
+
+                    response = await session.get(current_url, allow_redirects=False)
+                    if response.status not in redirect_codes:
+                        break
+
+                    location = response.headers.get("Location")
+                    await response.release()
+                    if not location or hop == 5:
+                        return await interaction.followup.send("❌ La página tiene demasiadas redirecciones o una redirección incompleta.", ephemeral=True)
+                    current_url = urljoin(current_url, location)
+
+                if response is None or response.status != 200:
+                    status = response.status if response is not None else "desconocido"
+                    if response is not None:
+                        response.release()
+                    return await interaction.followup.send(
+                        f"❌ La página respondió con HTTP {status} después de seguir sus redirecciones.",
+                        ephemeral=True
+                    )
+
+                async with response:
                     if "text/html" not in response.headers.get("Content-Type", "").lower():
                         return await interaction.followup.send("❌ El enlace no devuelve una página HTML.", ephemeral=True)
                     body = await response.content.read(1_500_001)
