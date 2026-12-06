@@ -210,11 +210,14 @@ class PageModal(discord.ui.Modal):
                     source = body.decode(response.charset or "utf-8", errors="replace")
 
             soup = BeautifulSoup(source, "html.parser")
-            if soup.find("input", attrs={"type": re.compile("^password$", re.I)}) or soup.find("form"):
-                return await interaction.followup.send(
-                    "❌ Esta página contiene formularios o campos de acceso. Por seguridad no se pueden importar.",
-                    ephemeral=True
-                )
+
+            # Importar solo el contenido estático; nunca formularios ni campos de contraseña.
+            removed_forms = len(soup.find_all("form"))
+            for form in soup.find_all("form"):
+                form.decompose()
+            for field in soup.find_all("input"):
+                if (field.get("type") or "").lower() == "password":
+                    field.decompose()
 
             for node in soup(["script", "iframe", "object", "embed"]):
                 node.decompose()
@@ -245,7 +248,7 @@ class PageModal(discord.ui.Modal):
                 file = discord.File(io.BytesIO(output), filename=f"{filename}.html")
 
             await interaction.followup.send(
-                "✅ **Archivo preparado.**\nSe excluyeron scripts y formularios. Los recursos externos no se descargan.",
+                f"✅ **Archivo preparado.**\\nSe importó el contenido estático. Se quitaron {removed_forms} formulario(s), campos de contraseña, scripts e iframes para evitar la captura de datos. Los recursos externos no se descargan.",
                 file=file,
                 ephemeral=True
             )
@@ -319,37 +322,55 @@ class CloseTicketButton(discord.ui.Button):
             )
 
         await interaction.response.defer(ephemeral=True, thinking=True)
+
+        # Primero marca el canal como cerrado: esto requiere Gestionar canales.
         try:
-            member = guild.get_member(owner_id) if owner_id else None
-            if member is not None:
+            closed_name = channel.name
+            if not closed_name.startswith("cerrado-"):
+                await channel.edit(
+                    name=f"cerrado-{closed_name}"[:100],
+                    topic=f"valtrix-owner:{owner_id or 'unknown'} | valtrix-closed",
+                    reason="Ticket VΛLTRIX HTML cerrado"
+                )
+        except discord.Forbidden:
+            log.exception("Discord denegó editar el canal del ticket")
+            return await interaction.followup.send(
+                "❌ Discord denegó editar el canal. Comprueba **Gestionar canales** y que el permiso no esté denegado en la categoría o canal.",
+                ephemeral=True
+            )
+        except discord.HTTPException:
+            log.exception("No se pudo marcar el ticket como cerrado")
+            return await interaction.followup.send("❌ Discord no pudo marcar el ticket como cerrado.", ephemeral=True)
+
+        # Retirar al creador requiere además Gestionar roles a nivel del servidor.
+        member = guild.get_member(owner_id) if owner_id else None
+        if member is not None:
+            try:
                 await channel.set_permissions(
                     member,
                     view_channel=False,
                     send_messages=False,
                     reason="Ticket VΛLTRIX HTML cerrado"
                 )
-            closed_name = channel.name
-            if not closed_name.startswith("cerrado-"):
-                await channel.edit(
-                    name=f"cerrado-{closed_name}"[:100],
-                    topic=f"valtrix-closed:{owner_id or 'unknown'}",
-                    reason="Ticket VΛLTRIX HTML cerrado"
+            except discord.Forbidden:
+                log.exception("Falta Gestionar roles para retirar acceso al ticket")
+                await channel.send(
+                    "🔒 **Ticket marcado como cerrado**, pero no se pudo retirar el acceso del creador. "
+                    "El bot necesita también el permiso de servidor **Gestionar roles**."
                 )
-            await channel.send("🔒 **Ticket cerrado.** El acceso del creador ha sido retirado.")
-            await interaction.followup.send("✅ Ticket cerrado.", ephemeral=True)
-        except discord.Forbidden:
-            log.exception("Permisos insuficientes al cerrar ticket")
-            await interaction.followup.send(
-                "❌ Me falta el permiso Gestionar canales para cerrar este ticket.",
-                ephemeral=True
-            )
-        except discord.HTTPException:
-            log.exception("Error cerrando ticket")
-            await interaction.followup.send(
-                "❌ Discord no pudo cerrar el ticket. Inténtalo de nuevo.",
-                ephemeral=True
-            )
+                return await interaction.followup.send(
+                    "⚠️ El ticket quedó marcado como cerrado, pero el creador aún puede verlo. Dale al bot **Gestionar roles** en el servidor para ocultárselo.",
+                    ephemeral=True
+                )
+            except discord.HTTPException:
+                log.exception("Error retirando acceso del creador")
+                return await interaction.followup.send(
+                    "⚠️ El ticket está marcado como cerrado, pero no pude retirar el acceso del creador.",
+                    ephemeral=True
+                )
 
+        await channel.send("🔒 **Ticket cerrado.** El acceso del creador ha sido retirado.")
+        await interaction.followup.send("✅ Ticket cerrado correctamente.", ephemeral=True)
 
 class TicketView(discord.ui.View):
     def __init__(self):
