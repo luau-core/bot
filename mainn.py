@@ -640,13 +640,12 @@ class PageModal(discord.ui.Modal):
             ai_report = ""
             ai_prompt = ""
             if self.vip:
-                await interaction.followup.send(
-                    "🧠 **VΛLTRIX AI Architect está analizando la estructura.** "
-                    "Revisará el HTML disponible, detectará qué falta y preparará un informe y un prompt maestro. "
-                    "Este proceso puede tardar un poco.",
-                    ephemeral=True
-                )
                 try:
+                    await interaction.followup.send(
+                        "🧠 **VΛLTRIX AI Architect está analizando la estructura.** "
+                        "Si el servicio de IA no está disponible, la exportación de archivos continuará.",
+                        ephemeral=True
+                    )
                     ai_report, ai_prompt = await run_vip_ai_audit(
                         base_url,
                         str(soup),
@@ -654,23 +653,29 @@ class PageModal(discord.ui.Modal):
                     )
                 except RuntimeError as ai_error:
                     if str(ai_error) == "AI_NOT_CONFIGURED":
-                        return await interaction.followup.send(
-                            "⚙️ **La IA avanzada aún no está conectada.** "
-                            "Configura OPENAI_API_KEY en las variables de Railway. "
-                            "Después reinicia/despliega el servicio para habilitar el análisis VIP PLUS.",
-                            ephemeral=True
+                        ai_report = (
+                            "ANÁLISIS IA NO DISPONIBLE\n"
+                            "Falta configurar OPENAI_API_KEY en las variables privadas de Railway.\n"
+                            "La exportación estática sí se ha procesado.\n"
                         )
-                    log.exception("Falló la auditoría IA VIP PLUS")
-                    return await interaction.followup.send(
-                        "❌ La IA no pudo completar el análisis. Revisa OPENAI_API_KEY, el modelo OPENAI_MODEL "
-                        "y los registros de Railway. No se ha generado un informe inventado.",
-                        ephemeral=True
+                    else:
+                        log.warning("Auditoría IA no disponible: %s", ai_error)
+                        ai_report = (
+                            "ANÁLISIS IA NO DISPONIBLE\n"
+                            f"Motivo técnico: {ai_error}\n"
+                            "La exportación estática sí se ha procesado.\n"
+                        )
+                    ai_prompt = (
+                        "La IA no pudo generar el prompt maestro en esta ejecución. "
+                        "Configura la API de OpenAI y vuelve a ejecutar la auditoría."
                     )
                 except asyncio.TimeoutError:
-                    return await interaction.followup.send(
-                        "⌛ La auditoría de IA superó el tiempo permitido. Inténtalo de nuevo.",
-                        ephemeral=True
+                    log.warning("Tiempo agotado en auditoría IA VIP PLUS; se continúa con la exportación.")
+                    ai_report = (
+                        "ANÁLISIS IA NO DISPONIBLE\n"
+                        "La solicitud superó el tiempo límite. La exportación estática sí se ha procesado.\n"
                     )
+                    ai_prompt = "Vuelve a ejecutar la auditoría cuando el servicio de IA esté disponible."
 
             export_summary = (
                 "✅ **Página procesada correctamente.**\n"
@@ -780,6 +785,8 @@ class CloseTicketButton(discord.ui.Button):
             await channel.send("🔒 **Ticket cerrado.** Este canal se eliminará en 5 segundos.")
             await asyncio.sleep(5)
             await channel.delete(reason=f"Ticket VΛLTRIX HTML cerrado por {interaction.user}")
+        except discord.NotFound:
+            log.info("El ticket %s ya había sido eliminado antes de completar el cierre.", channel.id)
         except discord.Forbidden:
             log.exception("Discord denegó borrar el ticket")
             try:
