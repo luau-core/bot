@@ -460,6 +460,8 @@ class PageModal(discord.ui.Modal):
             # Fetch same-origin stylesheets and rewrite their local URL references.
             stylesheet_links = list(soup.find_all("link", href=True))
             for link in stylesheet_links:
+                if not self.vip:
+                    continue
                 rel = [str(x).lower() for x in (link.get("rel") or [])]
                 if "stylesheet" not in rel:
                     continue
@@ -487,6 +489,8 @@ class PageModal(discord.ui.Modal):
 
             # Images, icons and media referenced by standard HTML attributes.
             for node in soup.find_all(["img", "source"]):
+                if not self.vip:
+                    continue
                 attr = "src" if node.has_attr("src") else "srcset"
                 if attr == "src" and node.get("src"):
                     original = node["src"]
@@ -507,6 +511,8 @@ class PageModal(discord.ui.Modal):
 
             # Download same-origin images and fonts referenced in inline CSS.
             for node in soup.find_all(style=True):
+                if not self.vip:
+                    continue
                 style = node["style"]
                 for match in re.findall(r"url\((['\"]?)(.*?)\1\)", style, flags=re.I):
                     ref = match[1].strip()
@@ -517,6 +523,8 @@ class PageModal(discord.ui.Modal):
                 node["style"] = style
 
             for style_node in soup.find_all("style"):
+                if not self.vip:
+                    continue
                 css_text = style_node.string or style_node.get_text()
                 for match in re.findall(r"url\((['\"]?)(.*?)\1\)", css_text, flags=re.I):
                     ref = match[1].strip()
