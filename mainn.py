@@ -292,6 +292,13 @@ async def pnl_error(interaction: discord.Interaction, error: app_commands.AppCom
 @bot.event
 async def on_ready():
     log.info("Conectado como %s", bot.user)
+    if bot.user is not None:
+        invite_url = (
+            "https://discord.com/oauth2/authorize"
+            f"?client_id={bot.user.id}&permissions=85008"
+            "&scope=bot%20applications.commands"
+        )
+        log.info("ENLACE PARA INVITAR EL BOT: %s", invite_url)
     log.info("VΛLTRIX HTML está en línea.")
 
 
