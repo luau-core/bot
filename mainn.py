@@ -425,7 +425,7 @@ class DeliveryView(discord.ui.View):
                 output_files = [discord.File(io.BytesIO(self.html_output), filename=f"HTML__{self.filename}.html")]
                 if self.vip:
                     output_files.append(discord.File(io.BytesIO((self.ai_report or "Informe IA no disponible.").encode("utf-8")), filename="AI-ANALYSIS.txt"))
-                    output_files.append(discord.File(io.BytesIO((self.ai_prompt or "Prompt IA no disponible.").encode("utf-8")), filename="PROMPT-MAESTRO-IA.txt"))
+                    output_files.append(discord.File(io.BytesIO((self.ai_prompt or "Prompt maestro no disponible.").encode("utf-8")), filename="PROMPT-MAESTRO.txt"))
                     for asset_path, data in self.assets.items():
                         folder = "CSS" if asset_path.lower().endswith(".css") else "ASSETS"
                         output_files.append(discord.File(io.BytesIO(data), filename=f"{folder}__{asset_path.replace('/', '__')}"))
@@ -1184,7 +1184,7 @@ async def pnl(interaction: discord.Interaction):
             "🌐 **FREE • HTML**\n"
             "Para miembros con el rol FREE autorizado. Exporta un único archivo HTML; mantiene los enlaces públicos originales, sin descargar CSS ni recursos. Los formularios quedan desactivados y muestran un aviso informativo.\n\n"
             "👑 **VIP PLUS • EXPORTACIÓN AVANZADA**\n"
-            "Solo para miembros con el rol VIP PLUS configurado. Exporta HTML, hojas CSS y recursos estáticos públicos del mismo dominio. La IA avanzada GPT-6.2 Astra analiza la estructura, detecta recursos ausentes y genera un informe técnico y un prompt maestro para reconstrucción original. Permite elegir entrega en ZIP o archivos separados.\n\n"
+            "Solo para miembros con el rol VIP PLUS configurado. Exporta HTML, hojas CSS y recursos estáticos públicos del mismo dominio. El analizador técnico local revisa estructura, accesibilidad y recursos recuperados, y genera un informe y un prompt maestro sin OpenAI ni créditos. Permite elegir entrega en ZIP o archivos separados.\n\n"
             "📦 **FORMATOS DE ENTREGA**\n"
             "1 • ZIP: paquete organizado.\n"
             "2 • Separados: adjuntos individuales.\n\n"
