@@ -424,7 +424,7 @@ class DeliveryView(discord.ui.View):
             else:
                 output_files = [discord.File(io.BytesIO(self.html_output), filename=f"HTML__{self.filename}.html")]
                 if self.vip:
-                    output_files.append(discord.File(io.BytesIO((self.ai_report or "Informe IA no disponible.").encode("utf-8")), filename="AI-ANALYSIS.txt"))
+                    output_files.append(discord.File(io.BytesIO((self.ai_report or "Informe técnico no disponible.").encode("utf-8")), filename="TECHNICAL-AUDIT.txt"))
                     output_files.append(discord.File(io.BytesIO((self.ai_prompt or "Prompt maestro no disponible.").encode("utf-8")), filename="PROMPT-MAESTRO.txt"))
                     for asset_path, data in self.assets.items():
                         folder = "CSS" if asset_path.lower().endswith(".css") else "ASSETS"
