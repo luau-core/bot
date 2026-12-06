@@ -266,9 +266,29 @@ async def pnl(interaction: discord.Interaction):
         await interaction.channel.send(embed=embed, view=MainPanel())
         await interaction.followup.send("✅ Panel publicado.", ephemeral=True)
     except discord.Forbidden:
-        await interaction.followup.send(
-            "❌ Necesito permisos para enviar mensajes y usar enlaces.", ephemeral=True
-        )
+        log.exception("Discord rechazó el embed del panel; intentando enviar versión simple")
+        try:
+            await interaction.channel.send(
+                content=(
+                    "**VΛLTRIX HTML • HTML & PAGE BUILDER**\n\n"
+                    "Selecciona el servicio que deseas utilizar.\n"
+                    "🔴 Copiar página • 👑 COPY ALL VIP PLUS\n"
+                    "Los archivos se entregan de forma privada."
+                ),
+                view=MainPanel()
+            )
+            await interaction.followup.send(
+                "✅ Panel publicado en formato simple. Si necesitas el diseño con embed, "
+                "activa también «Insertar enlaces» en los permisos de este canal.",
+                ephemeral=True
+            )
+        except discord.Forbidden:
+            log.exception("El canal también rechazó el mensaje simple")
+            await interaction.followup.send(
+                "❌ Discord también bloqueó los mensajes normales. Revisa «Ver canal» "
+                "y «Enviar mensajes» en los permisos específicos de este canal.",
+                ephemeral=True
+            )
     except Exception:
         log.exception("Error publicando el panel")
         await interaction.followup.send(
