@@ -97,14 +97,7 @@ class PageModal(discord.ui.Modal):
             placeholder="https://tudominio.com",
             max_length=300
         )
-        self.name_input = discord.ui.TextInput(
-            label="Cambiar nombre (opcional)",
-            placeholder="Mi página",
-            required=False,
-            max_length=70
-        )
         self.add_item(self.url_input)
-        self.add_item(self.name_input)
 
     async def on_submit(self, interaction: discord.Interaction):
         if self.vip:
@@ -143,8 +136,7 @@ class PageModal(discord.ui.Modal):
                 for attr in list(node.attrs):
                     if attr.lower().startswith("on"):
                         del node.attrs[attr]
-            existing_title = soup.title.string if soup.title and soup.title.string else "VΛLTRIX Page"
-            new_name = (self.name_input.value.strip() or existing_title).strip()
+            new_name = (soup.title.string if soup.title and soup.title.string else "VΛLTRIX Page").strip()
             if soup.title:
                 soup.title.string = new_name
             else:
