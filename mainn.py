@@ -407,8 +407,8 @@ class DeliveryView(discord.ui.View):
                         for asset_path, data in self.assets.items():
                             folder = "CSS/" if asset_path.lower().endswith(".css") else "ASSETS/"
                             archive.writestr(folder + asset_path, data)
-                        archive.writestr("AI-ANALYSIS.txt", self.ai_report or "Informe IA no disponible.")
-                        archive.writestr("PROMPT-MAESTRO-IA.txt", self.ai_prompt or "Prompt IA no disponible.")
+                        archive.writestr("TECHNICAL-AUDIT.txt", self.ai_report or "Informe técnico no disponible.")
+                        archive.writestr("PROMPT-MAESTRO.txt", self.ai_prompt or "Prompt maestro no disponible.")
                         archive.writestr("JS/README.txt", "Los scripts ejecutables no se incluyen en esta exportación segura.")
                     archive.writestr("README.txt",
                         "VΛLTRIX HTML — Exportación autorizada\n"
@@ -768,7 +768,7 @@ class PageModal(discord.ui.Modal):
                 + (f"• CSS y recursos estáticos: {len(export_assets)}\n" if self.vip else "• Exportación HTML únicamente\n")
                 + f"• Formularios desactivados: {removed_forms}\n"
                 + "• Scripts ejecutables excluidos por seguridad.\n"
-                + ("• Auditoría IA avanzada y prompt maestro incluidos.\n" if self.vip else "")
+                + ("• Auditoría técnica local y prompt maestro incluidos.\n" if self.vip else "")
                 + "\n**Selecciona el formato de entrega:**\n"
                 "📦 **1. ZIP:** entrega los archivos en un paquete organizado.\n"
                 "📁 **2. Separados:** envía cada archivo como adjunto individual."
