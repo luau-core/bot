@@ -250,8 +250,10 @@ class DeliveryView(discord.ui.View):
                 for start in range(0, len(output_files), 10):
                     batch = output_files[start:start + 10]
                     await interaction.followup.send(
-                        content=("✅ **Entrega por separado preparada.** " if start == 0 else None)
-                        + ("Conserva los prefijos HTML__, CSS__ y ASSETS__ al organizar los archivos." if start == 0 and self.vip else "Se adjunta únicamente el HTML." if start == 0 else ""),
+                        content=(
+                            "✅ **Entrega por separado preparada.** "
+                            + ("Conserva los prefijos HTML__, CSS__ y ASSETS__ al organizar los archivos." if self.vip else "Se adjunta únicamente el HTML.")
+                        ) if start == 0 else None,
                         files=batch, ephemeral=True
                     )
         except Exception:
