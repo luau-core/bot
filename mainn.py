@@ -1,232 +1,181 @@
-
 import os
 import io
 import re
 import html
 import zipfile
-import discord
+import logging
 
+import discord
 from discord.ext import commands
 from discord import app_commands
 
-# =====================================
-# VΛLTRIX HTML - CONFIGURACIÓN
-# =====================================
-
+# VΛLTRIX HTML — configuración
 TOKEN = os.getenv("DISCORD_TOKEN", "").strip()
-
 GUILD_ID = 1419519314226319472
 TICKET_CATEGORY_ID = 1578874570453025008
 VIP_ROLE_ID = 1578874887265853443
-
 COLOR = 0xD93648
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+)
+log = logging.getLogger("valtrix")
+
+if not TOKEN:
+    raise RuntimeError("Falta la variable DISCORD_TOKEN en Railway.")
 
 intents = discord.Intents.default()
 intents.guilds = True
 intents.members = True
 
-bot = commands.Bot(
-    command_prefix="!",
-    intents=intents
-)
 
-tree = bot.tree
-
-
-# =====================================
-# UTILIDADES
-# =====================================
-
-def safe_name(value):
-    value = re.sub(r"[^a-zA-Z0-9_-]", "-", value)
+def safe_name(value: str) -> str:
+    value = re.sub(r"[^a-zA-Z0-9_-]+", "-", value.lower()).strip("-")
     return value[:40] or "valtrix-page"
 
 
-def create_page(title, description, vip=False):
+def create_page(title: str, description: str) -> discord.File:
     safe_title = html.escape(title)
     safe_description = html.escape(description)
-
-    page = f"""<!DOCTYPE html>
+    page = f"""<!doctype html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{safe_title}</title>
 <style>
-* {{ box-sizing: border-box; }}
-body {{
-    margin: 0;
-    min-height: 100vh;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-    background: #101010;
-    color: #ffffff;
-    font-family: Arial, sans-serif;
-}}
-main {{
-    width: min(650px, 100%);
-    padding: 42px 28px;
-    border: 1px solid #383838;
-    border-radius: 20px;
-    background: #191919;
-    text-align: center;
-}}
-h1 {{ color: #e04455; }}
-p {{ color: #cccccc; line-height: 1.7; }}
-footer {{
-    margin-top: 35px;
-    color: #888888;
-    font-size: 12px;
-}}
+*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#101010;color:#fff;font-family:Arial,sans-serif}}
+main{{width:min(650px,100%);padding:42px 28px;border:1px solid #383838;border-radius:20px;background:#191919;text-align:center}}
+h1{{color:#e04455}}p{{color:#ccc;line-height:1.7;overflow-wrap:anywhere}}footer{{margin-top:35px;color:#888;font-size:12px}}
 </style>
 </head>
-<body>
-<main>
-<h1>{safe_title}</h1>
-<p>{safe_description}</p>
-<footer>Powered by VΛLTRIX HTML</footer>
-</main>
-</body>
-</html>
-"""
-
+<body><main><h1>{safe_title}</h1><p>{safe_description}</p><footer>Powered by VΛLTRIX HTML</footer></main></body>
+</html>"""
     memory = io.BytesIO()
-
-    with zipfile.ZipFile(
-        memory,
-        "w",
-        zipfile.ZIP_DEFLATED
-    ) as archive:
+    with zipfile.ZipFile(memory, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("index.html", page)
-        archive.writestr(
-            "README.txt",
-            "Página HTML creada con VΛLTRIX HTML."
-        )
-
+        archive.writestr("README.txt", "Página HTML creada con VΛLTRIX HTML.")
     memory.seek(0)
-
-    return discord.File(
-        memory,
-        filename="VALTRIX-HTML.zip"
-    )
+    return discord.File(memory, filename="VALTRIX-HTML.zip")
 
 
-# =====================================
-# MODAL DEL GENERADOR
-# =====================================
-
-class PageModal(discord.ui.Modal):
-    def __init__(self, vip=False):
-        super().__init__(title="VΛLTRIX HTML BUILDER")
-        self.vip = vip
-
+class PageModal(discord.ui.Modal, title="VΛLTRIX HTML BUILDER"):
+    def __init__(self):
+        super().__init__(timeout=300)
         self.page_title = discord.ui.TextInput(
             label="Título de tu página",
             placeholder="Mi página web",
             max_length=70
         )
-
         self.description = discord.ui.TextInput(
             label="Descripción",
             placeholder="Escribe el contenido de tu página",
             style=discord.TextStyle.paragraph,
             max_length=1000
         )
-
         self.add_item(self.page_title)
         self.add_item(self.description)
 
-    async def on_submit(self, interaction):
-        file = create_page(
-            self.page_title.value,
-            self.description.value,
-            self.vip
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            file = create_page(self.page_title.value, self.description.value)
+            await interaction.response.send_message(
+                "✅ Tu página HTML está lista.",
+                file=file,
+                ephemeral=True
+            )
+        except Exception:
+            log.exception("Error creando el ZIP")
+            message = "❌ No pude generar el archivo. Inténtalo de nuevo."
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
+
+
+class StartButton(discord.ui.Button):
+    def __init__(self, vip: bool):
+        self.vip = vip
+        super().__init__(
+            label="START",
+            emoji="🚀",
+            style=discord.ButtonStyle.success,
+            custom_id=f"valtrix:start:{'vip' if vip else 'normal'}"
         )
 
-        await interaction.response.send_message(
-            "✅ Tu página HTML está lista.",
-            file=file,
-            ephemeral=True
-        )
+    async def callback(self, interaction: discord.Interaction):
+        if self.vip:
+            role = interaction.guild.get_role(VIP_ROLE_ID) if interaction.guild else None
+            if role is None or not isinstance(interaction.user, discord.Member) or role not in interaction.user.roles:
+                return await interaction.response.send_message(
+                    "👑 Necesitas el rol VIP PLUS.", ephemeral=True
+                )
+        await interaction.response.send_modal(PageModal())
 
 
-# =====================================
-# TICKET
-# =====================================
+class StartView(discord.ui.View):
+    def __init__(self, vip: bool = False):
+        super().__init__(timeout=None)
+        self.add_item(StartButton(vip))
 
-async def create_ticket(interaction, vip=False):
+
+async def create_ticket(interaction: discord.Interaction, vip: bool = False):
     guild = interaction.guild
-
-    if guild is None:
+    if guild is None or not isinstance(interaction.user, discord.Member):
         return await interaction.response.send_message(
-            "Este botón solo funciona en el servidor.",
-            ephemeral=True
+            "Este botón solo funciona dentro del servidor.", ephemeral=True
         )
 
     if vip:
         role = guild.get_role(VIP_ROLE_ID)
-
         if role is None or role not in interaction.user.roles:
             return await interaction.response.send_message(
-                "👑 Necesitas el rol VIP PLUS.",
-                ephemeral=True
+                "👑 Necesitas el rol VIP PLUS.", ephemeral=True
             )
 
     category = guild.get_channel(TICKET_CATEGORY_ID)
-
     if not isinstance(category, discord.CategoryChannel):
         return await interaction.response.send_message(
-            "No encuentro la categoría de tickets.",
+            "❌ No encuentro la categoría de tickets. Revisa TICKET_CATEGORY_ID.",
             ephemeral=True
         )
 
-    existing = discord.utils.get(
-        category.text_channels,
-        topic=f"valtrix-owner:{interaction.user.id}"
-    )
-
+    topic = f"valtrix-owner:{interaction.user.id}"
+    existing = discord.utils.get(category.text_channels, topic=topic)
     if existing:
         return await interaction.response.send_message(
-            f"Ya tienes un ticket: {existing.mention}",
-            ephemeral=True
+            f"Ya tienes un ticket abierto: {existing.mention}", ephemeral=True
         )
 
-    await interaction.response.defer(ephemeral=True)
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    try:
+        bot_member = guild.me
+        if bot_member is None and bot.user is not None:
+            bot_member = guild.get_member(bot.user.id)
+        if bot_member is None:
+            bot_member = await guild.fetch_member(bot.user.id)
 
-    bot_member = guild.me
-
-    overwrites = {
-        guild.default_role:
-            discord.PermissionOverwrite(
-                view_channel=False
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(view_channel=False),
+            interaction.user: discord.PermissionOverwrite(
+                view_channel=True, send_messages=True,
+                read_message_history=True, attach_files=True
             ),
-        interaction.user:
-            discord.PermissionOverwrite(
-                view_channel=True,
-                send_messages=True,
-                read_message_history=True,
-                attach_files=True
-            ),
-        bot_member:
-            discord.PermissionOverwrite(
-                view_channel=True,
-                send_messages=True,
-                read_message_history=True,
-                manage_channels=True
+            bot_member: discord.PermissionOverwrite(
+                view_channel=True, send_messages=True,
+                read_message_history=True, manage_channels=True
             )
-    }
+        }
 
-    channel = await guild.create_text_channel(
-        name=f"html-{safe_name(interaction.user.name)}",
-        category=category,
-        overwrites=overwrites,
-        topic=f"valtrix-owner:{interaction.user.id}"
-    )
-
-    await channel.send(
-        content=interaction.user.mention,
-        embed=discord.Embed(
+        channel = await guild.create_text_channel(
+            name=f"html-{safe_name(interaction.user.name)}",
+            category=category,
+            overwrites=overwrites,
+            topic=topic,
+            reason=f"Ticket VΛLTRIX HTML solicitado por {interaction.user}"
+        )
+        embed = discord.Embed(
             title="VΛLTRIX HTML",
             description=(
                 "🌐 **HTML & PAGE BUILDER**\n\n"
@@ -234,69 +183,62 @@ async def create_ticket(interaction, vip=False):
                 f"Servicio: {'👑 VIP PLUS' if vip else '🌐 NORMAL'}"
             ),
             color=COLOR
-        ),
-        view=StartView(vip)
-    )
+        )
+        await channel.send(content=interaction.user.mention, embed=embed, view=StartView(vip))
+        await interaction.followup.send(f"✅ Ticket creado: {channel.mention}", ephemeral=True)
+    except discord.Forbidden:
+        log.exception("Permisos insuficientes al crear ticket")
+        await interaction.followup.send(
+            "❌ Me faltan permisos para crear o configurar el canal. Revisa Manage Channels.",
+            ephemeral=True
+        )
+    except discord.HTTPException:
+        log.exception("Discord rechazó la creación del ticket")
+        await interaction.followup.send(
+            "❌ Discord no pudo crear el ticket. Inténtalo otra vez en un momento.",
+            ephemeral=True
+        )
 
-    await interaction.followup.send(
-        f"✅ Ticket creado: {channel.mention}",
-        ephemeral=True
-    )
-
-
-# =====================================
-# PANEL PRINCIPAL
-# =====================================
 
 class MainPanel(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
 
     @discord.ui.button(
-        label="Copiar página",
-        emoji="🌐",
-        style=discord.ButtonStyle.danger,
-        custom_id="valtrix:normal"
+        label="Copiar página", emoji="🌐",
+        style=discord.ButtonStyle.danger, custom_id="valtrix:normal"
     )
-    async def normal(self, interaction, button):
+    async def normal(self, interaction: discord.Interaction, button: discord.ui.Button):
         await create_ticket(interaction, False)
 
     @discord.ui.button(
-        label="COPY ALL • VIP PLUS",
-        emoji="👑",
-        style=discord.ButtonStyle.primary,
-        custom_id="valtrix:vip"
+        label="COPY ALL • VIP PLUS", emoji="👑",
+        style=discord.ButtonStyle.primary, custom_id="valtrix:vip"
     )
-    async def vip(self, interaction, button):
+    async def vip(self, interaction: discord.Interaction, button: discord.ui.Button):
         await create_ticket(interaction, True)
 
 
-# =====================================
-# START
-# =====================================
-
-class StartView(discord.ui.View):
-    def __init__(self, vip=False):
-        super().__init__(timeout=None)
-        self.vip = vip
-
-    @discord.ui.button(
-        label="START",
-        emoji="🚀",
-        style=discord.ButtonStyle.success,
-        custom_id="valtrix:start"
-    )
-    async def start(self, interaction, button):
-        await interaction.response.send_modal(
-            PageModal(self.vip)
-        )
+class ValtrixBot(commands.Bot):
+    async def setup_hook(self):
+        # Registrar las vistas persistentes una sola vez por proceso.
+        self.add_view(MainPanel())
+        self.add_view(StartView(False))
+        self.add_view(StartView(True))
+        guild = discord.Object(id=GUILD_ID)
+        try:
+            synced = await self.tree.sync(guild=guild)
+            log.info("Comandos sincronizados: %s", len(synced))
+            for command in synced:
+                log.info("Comando disponible: /%s", command.name)
+        except discord.HTTPException:
+            log.exception("No se pudieron sincronizar los comandos de Discord")
 
 
-# =====================================
-# COMANDO /PNL
-# =====================================
+bot = ValtrixBot(command_prefix="!", intents=intents)
 
-@tree.command(
+
+@bot.tree.command(
     name="pnl",
     description="Publicar el panel VΛLTRIX HTML",
     guild=discord.Object(id=GUILD_ID)
@@ -308,96 +250,49 @@ async def pnl(interaction: discord.Interaction):
         description=(
             "🌐 **HTML & PAGE BUILDER**\n\n"
             "Selecciona tu servicio:\n\n"
-            "🔴 **Copiar página**\n"
-            "Servicio normal.\n\n"
-            "👑 **COPY ALL • VIP PLUS**\n"
-            "Acceso exclusivo VIP PLUS.\n\n"
+            "🔴 **Copiar página**\nServicio normal.\n\n"
+            "👑 **COPY ALL • VIP PLUS**\nAcceso exclusivo VIP PLUS.\n\n"
             "Los archivos se entregan de forma privada.\n\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "Powered by VΛLTRIX"
+            "━━━━━━━━━━━━━━━━━━\nPowered by VΛLTRIX"
         ),
         color=COLOR
     )
+    embed.set_footer(text="VΛLTRIX HTML • Premium System")
 
-    embed.set_footer(
-        text="VΛLTRIX HTML • Premium System"
-    )
-
-    await interaction.response.defer(ephemeral=True)
-
+    await interaction.response.defer(ephemeral=True, thinking=True)
     try:
-        await interaction.channel.send(
-            embed=embed,
-            view=MainPanel()
-        )
-
-        await interaction.followup.send(
-            "✅ Panel publicado.",
-            ephemeral=True
-        )
-
+        if interaction.channel is None:
+            raise RuntimeError("No hay un canal disponible.")
+        await interaction.channel.send(embed=embed, view=MainPanel())
+        await interaction.followup.send("✅ Panel publicado.", ephemeral=True)
     except discord.Forbidden:
         await interaction.followup.send(
-            "❌ Necesito permisos para enviar mensajes y enlaces.",
-            ephemeral=True
+            "❌ Necesito permisos para enviar mensajes y usar enlaces.", ephemeral=True
+        )
+    except Exception:
+        log.exception("Error publicando el panel")
+        await interaction.followup.send(
+            "❌ No se pudo publicar el panel. Revisa los registros del bot.", ephemeral=True
         )
 
 
-# =====================================
-# ERRORES
-# =====================================
-
 @pnl.error
-async def pnl_error(interaction, error):
+async def pnl_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
     if isinstance(error, app_commands.MissingPermissions):
         message = "❌ Necesitas permisos de administrador."
     else:
+        log.exception("Error del comando /pnl", exc_info=error)
         message = "❌ Ocurrió un error al ejecutar /pnl."
-        print(repr(error))
-
     if interaction.response.is_done():
-        await interaction.followup.send(
-            message,
-            ephemeral=True
-        )
+        await interaction.followup.send(message, ephemeral=True)
     else:
-        await interaction.response.send_message(
-            message,
-            ephemeral=True
-        )
+        await interaction.response.send_message(message, ephemeral=True)
 
-
-# =====================================
-# INICIO Y SINCRONIZACIÓN
-# =====================================
 
 @bot.event
 async def on_ready():
-    bot.add_view(MainPanel())
-    bot.add_view(StartView(False))
-    bot.add_view(StartView(True))
+    log.info("Conectado como %s", bot.user)
+    log.info("VΛLTRIX HTML está en línea.")
 
-    guild = discord.Object(id=GUILD_ID)
-
-    try:
-        synced = await tree.sync(guild=guild)
-
-        print(f"Conectado como {bot.user}")
-        print(f"Comandos registrados: {len(synced)}")
-
-        for command in synced:
-            print(f"/{command.name}")
-
-        print("VΛLTRIX HTML está funcionando.")
-
-    except Exception as error:
-        print(f"Error sincronizando: {error!r}")
-
-
-if not TOKEN:
-    raise RuntimeError(
-        "Configura DISCORD_TOKEN en las variables de Railway."
-    )
 
 bot.run(TOKEN)
-      
