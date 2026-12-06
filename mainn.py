@@ -229,7 +229,7 @@ class PageModal(discord.ui.Modal):
                         break
 
                     location = response.headers.get("Location")
-                    await response.release()
+                    response.release()
                     if not location or hop == 5:
                         return await interaction.followup.send("❌ La página tiene demasiadas redirecciones o una redirección incompleta.", ephemeral=True)
                     current_url = urljoin(current_url, location)
