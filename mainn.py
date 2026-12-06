@@ -15,6 +15,7 @@ TOKEN = os.getenv("DISCORD_TOKEN", "").strip()
 GUILD_ID = 1419519314226319472
 TICKET_CATEGORY_ID = 1578874570453025008
 VIP_ROLE_ID = 1578874887265853443
+VIP_ROLE_NAME = "🖤・𝐕𝐈𝐏 𝐏𝐋𝐔𝐒"
 COLOR = 0xD93648
 
 logging.basicConfig(
@@ -29,6 +30,31 @@ if not TOKEN:
 intents = discord.Intents.default()
 intents.guilds = True
 intents.members = True
+
+
+def get_vip_role(guild: discord.Guild):
+    role = guild.get_role(VIP_ROLE_ID)
+    if role is not None:
+        return role
+    role = discord.utils.get(guild.roles, name=VIP_ROLE_NAME)
+    if role is not None:
+        return role
+    return next(
+        (r for r in guild.roles if "vip" in r.name.casefold() and "plus" in r.name.casefold()),
+        None
+    )
+
+
+def get_ticket_category(guild: discord.Guild):
+    channel = guild.get_channel(TICKET_CATEGORY_ID)
+    if isinstance(channel, discord.CategoryChannel):
+        return channel
+
+    # Fallback por nombre: permite usar 🎫・tickets, TICKETS, tickets, etc.
+    categories = [c for c in guild.categories if "ticket" in c.name.casefold()]
+    if categories:
+        return categories[0]
+    return None
 
 
 def safe_name(value: str) -> str:
@@ -82,13 +108,12 @@ class PageModal(discord.ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction):
         if self.vip:
-            role = interaction.guild.get_role(VIP_ROLE_ID) if interaction.guild else None
+            role = get_vip_role(interaction.guild) if interaction.guild else None
             if role is None or not isinstance(interaction.user, discord.Member) or role not in interaction.user.roles:
                 return await interaction.response.send_message("👑 Necesitas el rol VIP PLUS.", ephemeral=True)
         from urllib.parse import urlparse
         from aiohttp import ClientSession, ClientTimeout
         import ipaddress
-        import socket
 
         raw_url = self.url_input.value.strip()
         parsed = urlparse(raw_url)
@@ -118,7 +143,8 @@ class PageModal(discord.ui.Modal):
                 for attr in list(node.attrs):
                     if attr.lower().startswith("on"):
                         del node.attrs[attr]
-            new_name = (self.name_input.value or soup.title.string if soup.title and soup.title.string else "VΛLTRIX Page").strip()
+            existing_title = soup.title.string if soup.title and soup.title.string else "VΛLTRIX Page"
+            new_name = (self.name_input.value.strip() or existing_title).strip()
             if soup.title:
                 soup.title.string = new_name
             else:
@@ -154,7 +180,7 @@ class StartButton(discord.ui.Button):
 
     async def callback(self, interaction: discord.Interaction):
         if self.vip:
-            role = interaction.guild.get_role(VIP_ROLE_ID) if interaction.guild else None
+            role = get_vip_role(interaction.guild) if interaction.guild else None
             if role is None or not isinstance(interaction.user, discord.Member) or role not in interaction.user.roles:
                 return await interaction.response.send_message(
                     "👑 Necesitas el rol VIP PLUS.", ephemeral=True
@@ -176,16 +202,18 @@ async def create_ticket(interaction: discord.Interaction, vip: bool = False):
         )
 
     if vip:
-        role = guild.get_role(VIP_ROLE_ID)
+        role = get_vip_role(guild)
         if role is None or role not in interaction.user.roles:
             return await interaction.response.send_message(
                 "👑 Necesitas el rol VIP PLUS.", ephemeral=True
             )
 
-    category = guild.get_channel(TICKET_CATEGORY_ID)
-    if not isinstance(category, discord.CategoryChannel):
+    category = get_ticket_category(guild)
+    if category is None:
+        found = ", ".join(c.name for c in guild.categories) or "ninguna"
         return await interaction.response.send_message(
-            "❌ No encuentro la categoría de tickets. Revisa TICKET_CATEGORY_ID.",
+            "❌ No encuentro una categoría de tickets. Crea una categoría cuyo nombre contenga 'ticket'. "
+            f"Categorías detectadas: {found}",
             ephemeral=True
         )
 
@@ -269,7 +297,6 @@ class MainPanel(discord.ui.View):
 
 class ValtrixBot(commands.Bot):
     async def setup_hook(self):
-        # Registrar las vistas persistentes una sola vez por proceso.
         self.add_view(MainPanel())
         self.add_view(StartView(False))
         self.add_view(StartView(True))
@@ -356,7 +383,8 @@ async def pnl(interaction: discord.Interaction):
     except Exception:
         log.exception("Error publicando el panel")
         await interaction.followup.send(
-            "❌ No se pudo publicar el panel. Revisa los registros del bot.", ephemeral=True
+            "❌ No se pudo publicar el panel. Revisa los registros del bot.",
+            ephemeral=True
         )
 
 
