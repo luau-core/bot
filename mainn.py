@@ -357,15 +357,16 @@ class PageModal(discord.ui.Modal):
                         not ipaddress.ip_address(item[4][0]).is_global for item in resolved_asset
                     ):
                         return None
-                    async with session.get(asset_url, allow_redirects=False) as asset_response:
-                        if asset_response.status != 200:
-                            return None
-                        ctype = asset_response.headers.get("Content-Type", "").lower()
-                        if any(x in ctype for x in ("text/html", "javascript", "json", "xml")):
-                            return None
-                        data = await asset_response.content.read(max_asset_bytes + 1)
-                        if not data or len(data) > max_asset_bytes:
-                            return None
+                    async with ClientSession(timeout=timeout, headers={"User-Agent": "Mozilla/5.0 (compatible; ValtrixHTML/1.0)"}) as asset_session:
+                        async with asset_session.get(asset_url, allow_redirects=False) as asset_response:
+                            if asset_response.status != 200:
+                                return None
+                            ctype = asset_response.headers.get("Content-Type", "").lower()
+                            if any(x in ctype for x in ("text/html", "javascript", "json", "xml")):
+                                return None
+                            data = await asset_response.content.read(max_asset_bytes + 1)
+                            if not data or len(data) > max_asset_bytes:
+                                return None
                         path = safe_asset_path(parsed_asset.path, suggested_name)
                         if "." not in path.rsplit("/", 1)[-1]:
                             ext = mimetypes.guess_extension(ctype.split(";", 1)[0]) or ""
@@ -399,7 +400,7 @@ class PageModal(discord.ui.Modal):
                                 continue
                             local = await fetch_asset(urljoin(css_url_base, ref), "asset.bin")
                             if local:
-                                css_text = css_text.replace(ref, "../" + local)
+                                css_text = css_text.replace(ref, "../ASSETS/" + local)
                         assets[css_path] = css_text.encode("utf-8")
                     except Exception:
                         pass
