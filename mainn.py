@@ -99,65 +99,110 @@ class PageModal(discord.ui.Modal):
         self.add_item(self.url_input)
 
     async def on_submit(self, interaction: discord.Interaction):
-        if self.vip:
-            role = get_vip_role(interaction.guild) if interaction.guild else None
-            if role is None or not isinstance(interaction.user, discord.Member) or role not in interaction.user.roles:
-                return await interaction.response.send_message("👑 Necesitas el rol VIP PLUS.", ephemeral=True)
-        from urllib.parse import urlparse
-        from aiohttp import ClientSession, ClientTimeout
-        import ipaddress
+        # Confirmar inmediatamente: Discord exige reconocer la interacción en pocos segundos.
+        await interaction.response.defer(ephemeral=True, thinking=True)
 
-        raw_url = self.url_input.value.strip()
-        parsed = urlparse(raw_url)
-        if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
-            return await interaction.response.send_message("❌ Introduce una URL HTTP/HTTPS válida.", ephemeral=True)
         try:
-            addresses = await asyncio.get_running_loop().getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
-            if any(not ipaddress.ip_address(item[4][0]).is_global for item in addresses):
-                return await interaction.response.send_message("❌ Esa dirección no es pública y no se puede importar.", ephemeral=True)
-            await interaction.response.defer(ephemeral=True, thinking=True)
-            timeout = ClientTimeout(total=25)
+            if self.vip:
+                role = get_vip_role(interaction.guild) if interaction.guild else None
+                if role is None or not isinstance(interaction.user, discord.Member) or role not in interaction.user.roles:
+                    return await interaction.followup.send("👑 Necesitas el rol VIP PLUS.", ephemeral=True)
+
+            from urllib.parse import urlparse
+            from aiohttp import ClientSession, ClientTimeout
+            import ipaddress
+            from bs4 import BeautifulSoup
+
+            raw_url = self.url_input.value.strip()
+            try:
+                parsed = urlparse(raw_url)
+                hostname = parsed.hostname
+                port = parsed.port or (443 if parsed.scheme == "https" else 80)
+            except ValueError:
+                return await interaction.followup.send("❌ La URL no es válida. Revisa el formato.", ephemeral=True)
+
+            if parsed.scheme not in ("http", "https") or not hostname or parsed.username or parsed.password:
+                return await interaction.followup.send("❌ Introduce una URL HTTP/HTTPS válida.", ephemeral=True)
+
+            # Solo se permiten destinos públicos; se rechazan IP privadas/locales.
+            try:
+                addresses = await asyncio.wait_for(
+                    asyncio.get_running_loop().getaddrinfo(hostname, port, type=__import__("socket").SOCK_STREAM),
+                    timeout=8
+                )
+            except Exception:
+                return await interaction.followup.send("❌ No pude encontrar esa página. Comprueba la URL e inténtalo otra vez.", ephemeral=True)
+
+            if not addresses or any(not ipaddress.ip_address(item[4][0]).is_global for item in addresses):
+                return await interaction.followup.send("❌ Esa dirección no es pública y no se puede importar.", ephemeral=True)
+
+            timeout = ClientTimeout(total=35, connect=10, sock_read=20)
             async with ClientSession(timeout=timeout, headers={"User-Agent": "ValtrixHTML/1.0"}) as session:
                 async with session.get(raw_url, allow_redirects=False) as response:
-                    if response.status != 200 or "text/html" not in response.headers.get("Content-Type", ""):
-                        return await interaction.followup.send("❌ La URL debe responder HTML directamente (sin redirecciones).", ephemeral=True)
+                    if response.status != 200:
+                        return await interaction.followup.send(
+                            f"❌ La página respondió con HTTP {response.status}. Comprueba que el enlace sea público y directo.",
+                            ephemeral=True
+                        )
+                    if "text/html" not in response.headers.get("Content-Type", "").lower():
+                        return await interaction.followup.send("❌ El enlace no devuelve una página HTML.", ephemeral=True)
                     body = await response.content.read(1_500_001)
                     if len(body) > 1_500_000:
                         return await interaction.followup.send("❌ La página supera el límite de 1.5 MB.", ephemeral=True)
                     source = body.decode(response.charset or "utf-8", errors="replace")
-            from bs4 import BeautifulSoup
+
             soup = BeautifulSoup(source, "html.parser")
             if soup.find("input", attrs={"type": re.compile("^password$", re.I)}) or soup.find("form"):
-                return await interaction.followup.send("❌ Se detectó un formulario. Por seguridad no importamos páginas con formularios o accesos.", ephemeral=True)
+                return await interaction.followup.send(
+                    "❌ Esta página contiene formularios o campos de acceso. Por seguridad no se pueden importar.",
+                    ephemeral=True
+                )
+
             for node in soup(["script", "iframe", "object", "embed"]):
                 node.decompose()
             for node in soup.find_all(True):
                 for attr in list(node.attrs):
                     if attr.lower().startswith("on"):
                         del node.attrs[attr]
-            new_name = (soup.title.string if soup.title and soup.title.string else "VΛLTRIX Page").strip()
+
+            page_title = soup.title.string.strip() if soup.title and soup.title.string else "VΛLTRIX Page"
             if soup.title:
-                soup.title.string = new_name
-            else:
+                soup.title.string = page_title
+            elif soup.head:
                 title_node = soup.new_tag("title")
-                title_node.string = new_name
-                (soup.head or soup).insert(0, title_node)
+                title_node.string = page_title
+                soup.head.insert(0, title_node)
+
             output = str(soup).encode("utf-8")
-            filename = safe_name(new_name)
-            memory = io.BytesIO()
+            filename = safe_name(page_title)
+
             if self.vip:
+                memory = io.BytesIO()
                 with zipfile.ZipFile(memory, "w", zipfile.ZIP_DEFLATED) as archive:
                     archive.writestr("index.html", output)
-                    archive.writestr("README.txt", "Importación segura de HTML. Scripts, formularios e iframes se excluyeron.")
+                    archive.writestr("README.txt", "Importación HTML segura. Scripts, formularios e iframes fueron excluidos.")
                 memory.seek(0)
                 file = discord.File(memory, filename=f"{filename}.zip")
             else:
                 file = discord.File(io.BytesIO(output), filename=f"{filename}.html")
-            await interaction.followup.send("✅ Importación segura terminada. Se quitaron scripts y formularios; los recursos externos no se descargan.", file=file, ephemeral=True)
-        except Exception:
-            log.exception("Error importando página")
-            await interaction.followup.send("❌ No se pudo procesar la URL. Comprueba que sea pública y accesible.", ephemeral=True)
 
+            await interaction.followup.send(
+                "✅ **Archivo preparado.**\nSe excluyeron scripts y formularios. Los recursos externos no se descargan.",
+                file=file,
+                ephemeral=True
+            )
+
+        except asyncio.TimeoutError:
+            await interaction.followup.send("⌛ La página tardó demasiado en responder. Inténtalo de nuevo.", ephemeral=True)
+        except Exception:
+            log.exception("Error procesando URL en PageModal")
+            try:
+                await interaction.followup.send(
+                    "❌ No pude procesar esa página. Revisa que el enlace sea público y vuelve a intentarlo.",
+                    ephemeral=True
+                )
+            except discord.HTTPException:
+                log.exception("Tampoco se pudo enviar el mensaje de error a Discord")
 
 class StartButton(discord.ui.Button):
     def __init__(self, vip: bool):
