@@ -205,7 +205,7 @@ class CloseTicketButton(discord.ui.Button):
 
         owner_id = None
         if channel.topic:
-            match = re.search(r"valtrix-owner:(\\d+)", channel.topic)
+            match = re.search(r"valtrix-owner:(\d+)", channel.topic)
             if match:
                 owner_id = int(match.group(1))
 
