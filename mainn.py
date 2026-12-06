@@ -201,7 +201,7 @@ h1{{color:#e04455}}p{{color:#ccc;line-height:1.7;overflow-wrap:anywhere}}footer{
     return discord.File(memory, filename="VALTRIX-HTML.zip")
 
 
-async def run_vip_ai_audit(page_url: str, html_source: str, asset_paths: list[str]) -> tuple[str, str]:
+async def run_vip_ai_audit(page_url: str, html_source: str, asset_files: dict) -> tuple[str, str]:
     """Auditoría técnica con OpenAI Responses API; el contenido web se trata como datos no confiables."""
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
@@ -224,12 +224,22 @@ async def run_vip_ai_audit(page_url: str, html_source: str, asset_paths: list[st
         "detallado y accionable para crear un sitio propio con funcionalidades equivalentes "
         "no sensibles, identidad visual propia y formularios de demostración sin transmisión de datos."
     )
+    css_parts = []
+    css_budget = 40000
+    for asset_name, asset_data in asset_files.items():
+        if asset_name.lower().endswith(".css") and css_budget > 0:
+            css_text = asset_data[:css_budget].decode("utf-8", errors="replace")
+            css_parts.append(f"\\n--- CSS: {asset_name} ---\\n{css_text}")
+            css_budget -= len(css_text)
+    css_context = "".join(css_parts) or "No se pudo recuperar CSS externo."
     user_prompt = (
-        f"URL de referencia autorizada: {page_url}\n"
-        f"Recursos locales detectados ({len(asset_paths)}): {', '.join(asset_paths[:100]) or 'ninguno'}\n\n"
-        "HTML sanitizado (puede estar incompleto):\n"
+        f"URL de referencia autorizada: {page_url}\\n"
+        f"Recursos locales detectados ({len(asset_files)}): {', '.join(list(asset_files.keys())[:100]) or 'ninguno'}\\n\\n"
+        "HTML sanitizado (puede estar incompleto):\\n"
         + html_source[:65000]
-        + "\n\nEntrega dos secciones: "
+        + "\\n\\nCSS recuperado (puede estar incompleto):\\n"
+        + css_context
+        + "\\n\\nEntrega dos secciones: "
         "1) INFORME DE AUDITORÍA: qué contiene realmente el HTML, estructura, metadatos, "
         "componentes visibles, estilos disponibles, recursos faltantes, funciones no verificables, "
         "problemas de accesibilidad/responsive y nivel de confianza. "
@@ -640,7 +650,7 @@ class PageModal(discord.ui.Modal):
                     ai_report, ai_prompt = await run_vip_ai_audit(
                         base_url,
                         str(soup),
-                        list(assets.keys())
+                        assets
                     )
                 except RuntimeError as ai_error:
                     if str(ai_error) == "AI_NOT_CONFIGURED":
