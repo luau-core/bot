@@ -89,9 +89,8 @@ h1{{color:#e04455}}p{{color:#ccc;line-height:1.7;overflow-wrap:anywhere}}footer{
 
 class PageModal(discord.ui.Modal):
     def __init__(self, vip: bool = False):
-        super().__init__(timeout=300)
+        super().__init__(title="VΛLTRIX • VIP PLUS" if vip else "VΛLTRIX • FREE", timeout=300)
         self.vip = vip
-        self.title = "VΛLTRIX • VIP PLUS" if vip else "VΛLTRIX • FREE"
         self.url_input = discord.ui.TextInput(
             label="URL de tu página autorizada",
             placeholder="https://tudominio.com",
@@ -184,6 +183,7 @@ class StartView(discord.ui.View):
     def __init__(self, vip: bool = False):
         super().__init__(timeout=None)
         self.add_item(StartButton(vip))
+        self.add_item(CloseTicketButton())
 
 
 class CloseTicketButton(discord.ui.Button):
@@ -322,7 +322,6 @@ async def create_ticket(interaction: discord.Interaction, vip: bool = False):
             color=COLOR
         )
         await channel.send(content=interaction.user.mention, embed=embed, view=StartView(vip))
-        await channel.send("Cuando termines, puedes cerrar tu ticket:", view=TicketView())
         await interaction.followup.send(f"✅ Ticket creado: {channel.mention}", ephemeral=True)
     except discord.Forbidden:
         log.exception("Permisos insuficientes al crear ticket")
