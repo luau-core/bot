@@ -399,8 +399,10 @@ class DeliveryView(discord.ui.View):
 
     async def _progress(self, interaction, stage, detail, percent, state="En proceso"):
         guild = interaction.guild
-        e_work = self._server_emoji(guild, ("loading", "cargando", "work", "wait", "proces"), "⏳")
-        e_done = self._server_emoji(guild, ("check", "success", "done", "listo", "ok"), "✅")
+        # Emojis animados oficiales del servidor VΛLTRIX (IDs proporcionados por el propietario).
+        # Se usan menciones directas para que no dependan de coincidencias parciales del nombre.
+        e_work = "<a:dexload:1579024047906492426>"
+        e_done = "<a:dexdone:1579023825700524123>"
         e_box = self._server_emoji(guild, ("file", "archivo", "folder", "carpeta", "zip"), "📦")
         e_shield = self._server_emoji(guild, ("shield", "secure", "verify", "seguro"), "🛡️")
         bar_full = max(0, min(10, round(percent / 10)))
