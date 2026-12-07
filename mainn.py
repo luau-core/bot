@@ -1275,7 +1275,7 @@ def build_builder_project(answers: dict, vip: bool, premium_finish: bool = False
     photo_data = answers.get("photo_data")
     photo_ext = answers.get("photo_ext", "jpg")
     photo_placement = (answers.get("photo_request") or "Imagen destacada").strip()
-    no_photo_requested = bool(re.match(r"^(?:no\\b|sin\\s+foto\\b|ninguna\\b|no\\s+quiero\\b)", photo_placement.lower()))
+    no_photo_requested = bool(re.match(r"^(?:no\b|sin\s+foto\b|ninguna\b|no\s+quiero\b)", photo_placement.lower()))
     photo_url = answers.get("photo_url", "")
     photo_src = f"assets/user-photo.{photo_ext}" if photo_data else photo_url
     photo_markup = (
@@ -1833,7 +1833,7 @@ async def deliver_builder_result(interaction: discord.Interaction, answers: dict
         # Si no pidió expresamente omitir imágenes y no subió una, integrar una fotografía
         # pública de alta resolución adecuada al tipo de página.
         photo_request = (answers.get("photo_request") or "").strip().lower()
-        explicit_no_photo = bool(re.match(r"^(?:no\\b|sin\\s+foto\\b|ninguna\\b|no\\s+quiero\\b)", photo_request))
+        explicit_no_photo = bool(re.match(r"^(?:no\b|sin\s+foto\b|ninguna\b|no\s+quiero\b)", photo_request))
         if not answers.get("photo_data") and not explicit_no_photo:
             try:
                 from aiohttp import ClientSession, ClientTimeout
