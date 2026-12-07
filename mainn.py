@@ -1480,11 +1480,11 @@ async def create_builder_ticket(interaction: discord.Interaction, vip_required: 
         embed = discord.Embed(
             title=("👑 VΛLTRIX • VIP PLUS STUDIO" if vip_required else "✨ VΛLTRIX • CREA TU PROPIA PÁGINA"),
             description=(
-                ("Estudio avanzado VIP PLUS: especifica diseño, efectos, componentes y funciones.\\n\\n" if vip_required else "Responde el cuestionario en tres partes. Cuanto más detalles, mejor quedará el resultado.\\n\\n")
-                f"**Plan detectado:** {'👑 VIP PLUS' if vip else '🌐 FREE'}\\n"
+                ("Estudio avanzado VIP PLUS: especifica diseño, efectos, componentes y funciones.\n\n" if vip_required else "Responde el cuestionario en tres partes. Cuanto más detalles, mejor quedará el resultado.\n\n")
+                + f"**Plan detectado:** {'👑 VIP PLUS' if vip else '🌐 FREE'}\n"
                 + ("HTML + CSS + JavaScript + base de API cuando corresponda." if vip
                    else "HTML + CSS. Sin JavaScript ni generación de API en el plan FREE.")
-                + "\\n\\nNo escribas contraseñas, tokens ni claves secretas."
+                + "\n\nNo escribas contraseñas, tokens ni claves secretas."
             ), color=COLOR
         )
         await channel.send(content=interaction.user.mention, embed=embed, view=BuilderStartView())
