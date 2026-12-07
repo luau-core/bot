@@ -1315,6 +1315,7 @@ class BuilderStepOne(discord.ui.Modal):
 class BuilderStartView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
+        self.add_item(CloseTicketButton())
 
     @discord.ui.button(label="EMPEZAR CUESTIONARIO", emoji="✨",
                        style=discord.ButtonStyle.success, custom_id="valtrix:builder:start")
