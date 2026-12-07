@@ -1048,7 +1048,7 @@ def build_engineering_review(answers: dict, vip: bool) -> str:
     purpose = (answers.get("purpose") or "No especificado").strip()
     features = (answers.get("features") or "Diseño responsive y navegación").strip()
     api_need = (answers.get("api_need") or "No").strip()
-    api_requested = vip and bool(re.match(r"^(si|sí|yes|y|true)\\b", api_need.lower()))
+    api_requested = vip and bool(re.match(r"^(si|sí|yes|y|true)\b", api_need.lower()))
     api_type = (answers.get("api_type") or "No especificada").strip()
     sections = _builder_sections(answers.get("sections", ""))
     checks = [
@@ -1066,22 +1066,22 @@ def build_engineering_review(answers: dict, vip: bool) -> str:
             "Pruebas: crear pruebas unitarias e integración para cada endpoint.",
         ])
     return (
-        "VΛLTRIX HTML — ESPECIFICACIÓN Y REVISIÓN DE INGENIERÍA\\n"
-        "====================================================\\n\\n"
-        + ENGINEERING_PROFILE + "\\n"
-        + f"PROYECTO: {name}\\nTIPO: {kind}\\nOBJETIVO: {purpose}\\n"
-        + f"PLAN: {'VIP PLUS' if vip else 'FREE'}\\n"
-        + f"FUNCIONES SOLICITADAS: {features}\\n"
-        + f"SECCIONES: {', '.join(sections)}\\n"
-        + f"API: {'Base inicial solicitada; comportamiento personalizado pendiente de implementación' if api_requested else 'No solicitada / no incluida'}\\n"
-        + f"DETALLE API: {api_type}\\n\\n"
-        + "LISTA DE CONTROL ANTES DE PUBLICAR\\n"
-        + "\\n".join("- [ ] " + item for item in checks)
-        + "\\n\\nESTADO HONESTO\\n"
-        + "- Archivos generados localmente mediante plantillas y reglas deterministas.\\n"
-        + "- Esta revisión no ejecuta un navegador, no realiza pruebas automáticas y no certifica seguridad.\\n"
-        + "- La API, si existe, es una estructura inicial; no implementa por sí sola la lógica de negocio solicitada.\\n"
-        + "- Revisa y prueba el proyecto antes de desplegarlo.\\n"
+        "VΛLTRIX HTML — ESPECIFICACIÓN Y REVISIÓN DE INGENIERÍA\n"
+        "====================================================\n\n"
+        + ENGINEERING_PROFILE + "\n"
+        + f"PROYECTO: {name}\nTIPO: {kind}\nOBJETIVO: {purpose}\n"
+        + f"PLAN: {'VIP PLUS' if vip else 'FREE'}\n"
+        + f"FUNCIONES SOLICITADAS: {features}\n"
+        + f"SECCIONES: {', '.join(sections)}\n"
+        + f"API: {'Base inicial solicitada; comportamiento personalizado pendiente de implementación' if api_requested else 'No solicitada / no incluida'}\n"
+        + f"DETALLE API: {api_type}\n\n"
+        + "LISTA DE CONTROL ANTES DE PUBLICAR\n"
+        + "\n".join("- [ ] " + item for item in checks)
+        + "\n\nESTADO HONESTO\n"
+        + "- Archivos generados localmente mediante plantillas y reglas deterministas.\n"
+        + "- Esta revisión no ejecuta un navegador, no realiza pruebas automáticas y no certifica seguridad.\n"
+        + "- La API, si existe, es una estructura inicial; no implementa por sí sola la lógica de negocio solicitada.\n"
+        + "- Revisa y prueba el proyecto antes de desplegarlo.\n"
     )
 
 
