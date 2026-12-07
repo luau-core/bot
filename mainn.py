@@ -1014,6 +1014,14 @@ def _builder_safe_link(raw: str):
     return "#contacto"
 
 
+def _safe_preview_text(draw, xy, value, font, fill):
+    value = str(value)
+    try:
+        draw.text(xy, value, font=font, fill=fill)
+    except UnicodeEncodeError:
+        draw.text(xy, value.encode("latin-1", "replace").decode("latin-1"), font=font, fill=fill)
+
+
 def build_builder_project(answers: dict, vip: bool):
     """Crea una web estática original y una vista previa PNG. No ejecuta código generado."""
     name = (answers.get("name") or "Mi página").strip()[:90]
@@ -1187,21 +1195,21 @@ app.listen(port, () => console.log('API listening on ' + port));
     draw.ellipse((88, 51, 104, 67), fill="#F0C35B")
     draw.ellipse((114, 51, 130, 67), fill="#58BD83")
     draw.rounded_rectangle((205, 43, 995, 73), radius=12, fill=bg)
-    draw.text((225, 48), "preview · VALTRIX HTML", font=font_small, fill=muted)
-    draw.text((88, 125), name[:54], font=font_brand, fill=ink)
-    draw.text((88, 205), kind[:65], font=font_small, fill=primary)
+    _safe_preview_text(draw, (225, 48), "preview · VALTRIX HTML", font_small, muted)
+    _safe_preview_text(draw, (88, 125), name[:54], font_brand, ink)
+    _safe_preview_text(draw, (88, 205), kind[:65], font_small, primary)
     title_lines = textwrap.wrap(name, width=27)[:2]
     y = 245
     for line in title_lines:
-        draw.text((88, y), line, font=font_title, fill=ink)
+        _safe_preview_text(draw, (88, y), line, font_title, ink)
         y += 72
     desc_lines = textwrap.wrap(description, width=78)[:3]
     y += 8
     for line in desc_lines:
-        draw.text((92, y), line, font=font_body, fill=muted)
+        _safe_preview_text(draw, (92, y), line, font_body, muted)
         y += 34
     draw.rounded_rectangle((88, y+24, 335, y+82), radius=25, fill=primary)
-    draw.text((112, y+40), cta[:22], font=font_small, fill="#FFFFFF")
+    _safe_preview_text(draw, (112, y+40), cta[:22], font_small, "#FFFFFF")
     card_y = min(y+125, 600)
     gap = 18
     card_w = (width - 2*88 - 2*gap) // 3
@@ -1209,10 +1217,10 @@ app.listen(port, () => console.log('API listening on ' + port));
         x = 88 + i*(card_w+gap)
         draw.rounded_rectangle((x, card_y, x+card_w, card_y+150), radius=18,
                                fill=bg, outline="#41495B" if dark else "#DCE1EA", width=2)
-        draw.text((x+20, card_y+22), f"0{i+1}", font=font_small, fill=primary)
-        draw.text((x+20, card_y+60), label[:22], font=font_heading, fill=ink)
-        draw.text((x+20, card_y+105), "Contenido de sección", font=font_small, fill=muted)
-    draw.text((88, 790), "DISEÑO RESPONSIVE · " + ("VIP PLUS" if vip else "FREE"), font=font_small, fill=muted)
+        _safe_preview_text(draw, (x+20, card_y+22), f"0{i+1}", font_small, primary)
+        _safe_preview_text(draw, (x+20, card_y+60), label[:22], font_heading, ink)
+        _safe_preview_text(draw, (x+20, card_y+105), "Contenido de seccion", font_small, muted)
+    _safe_preview_text(draw, (88, 790), "DISENO RESPONSIVE · " + ("VIP PLUS" if vip else "FREE"), font_small, muted)
     preview = io.BytesIO()
     image.save(preview, format="PNG", optimize=True)
     return zip_buffer.getvalue(), preview.getvalue(), {
