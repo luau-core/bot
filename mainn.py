@@ -1501,12 +1501,63 @@ class BuilderStepThree(discord.ui.Modal):
             await interaction.followup.send("❌ No pude generar el proyecto. Revisa los registros e inténtalo otra vez.", ephemeral=True)
 
 
-class BuilderStepOne(discord.ui.Modal):
+BUILDER_PAGE_TYPES = [
+    ("Promocionar", "Dar a conocer un servidor, marca, proyecto o evento"),
+    ("Comunidad", "Comunidad gaming, social, fans o grupos"),
+    ("Tienda online", "Catálogo de productos y escaparate de ventas"),
+    ("Landing page", "Página de presentación con un objetivo y botón principal"),
+    ("Portafolio", "Mostrar trabajos, proyectos y habilidades"),
+    ("Negocio o empresa", "Presentar servicios, equipo y datos de contacto"),
+    ("Gaming / eSports", "Equipos, torneos, clanes, rankings y noticias"),
+    ("Servidor de Discord", "Invitación, ventajas, normas y canales"),
+    ("Evento", "Fecha, horario, ubicación e inscripción"),
+    ("Blog o noticias", "Publicaciones, artículos y novedades"),
+    ("Comida y restaurante", "Menú, carta, reservas y ubicación"),
+    ("Música o artista", "Lanzamientos, álbumes, vídeos y fechas"),
+    ("Educación o curso", "Lecciones, información e inscripción"),
+    ("Comunidad de creadores", "Perfiles, contenido y colaboraciones"),
+    ("Aplicación web", "Interfaz de una herramienta o panel web"),
+    ("Dashboard / panel", "Estadísticas, tarjetas, controles y gráficos"),
+    ("Documentación", "Guías, tutoriales, preguntas frecuentes"),
+    ("Inmobiliaria", "Propiedades, galerías y contacto"),
+    ("Turismo y viajes", "Destinos, paquetes y reservas"),
+    ("Salud y bienestar", "Información de servicios y citas"),
+    ("Organización sin fines de lucro", "Campañas, donaciones e información"),
+    ("Página personal", "Biografía, enlaces y redes sociales"),
+    ("Foro o comunidad de ayuda", "Preguntas, respuestas y recursos"),
+    ("Galería / showcase", "Imágenes, vídeos y colecciones"),
+    ("Otro / personalizado", "Describe cualquier idea que no aparezca aquí"),
+]
+
+
+class BuilderPageTypeSelect(discord.ui.Select):
     def __init__(self, vip: bool):
+        self.vip = vip
+        options = [
+            discord.SelectOption(label=label, description=desc, value=label)
+            for label, desc in BUILDER_PAGE_TYPES
+        ]
+        super().__init__(
+            placeholder="Elige qué tipo de página quieres crear...",
+            min_values=1, max_values=1, options=options
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(BuilderStepOne(self.vip, self.values[0]))
+
+
+class BuilderPageTypeView(discord.ui.View):
+    def __init__(self, vip: bool):
+        super().__init__(timeout=300)
+        self.add_item(BuilderPageTypeSelect(vip))
+
+
+class BuilderStepOne(discord.ui.Modal):
+    def __init__(self, vip: bool, selected_kind: str):
         super().__init__(title="VΛLTRIX • Tu nueva página", timeout=600)
         self.vip = vip
         self.name = discord.ui.Label(text="Nombre de la página", description="El título que aparecerá arriba y en la pestaña del navegador.", component=discord.ui.TextInput(max_length=90, placeholder="Ej.: VΛLTRIX Community"))
-        self.kind = discord.ui.Label(text="Tipo de página", description="Ej.: comunidad, portfolio, tienda, presentación o landing page.", component=discord.ui.TextInput(placeholder="Comunidad gaming, portfolio...", max_length=90))
+        self.kind = discord.ui.Label(text="Tipo de página elegido", description="Esta opción se eligió en el menú anterior.", component=discord.ui.TextInput(placeholder="Tipo seleccionado", max_length=90, default=selected_kind))
         self.purpose = discord.ui.Label(text="Objetivo de la página", description="¿Qué quieres conseguir y qué debe entender quien la visite?", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=4000, placeholder="Puedes escribir poco o mucho. Ej.: presentar mi servidor y conseguir miembros."))
         self.description = discord.ui.Label(text="Texto principal", description="Frase, presentación o información que debe leer primero el visitante.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=4000, placeholder="Pega tu texto o escribe una idea; el diseño se adapta."))
         self.language = discord.ui.Label(text="Idioma", description="Idioma de los textos de la página.", component=discord.ui.TextInput(max_length=50, required=False, default="Español"))
@@ -1539,7 +1590,10 @@ class BuilderStartView(discord.ui.View):
             return await interaction.response.send_message("Este creador avanzado es exclusivo de VIP PLUS.", ephemeral=True)
         if not vip and not member_has_free(interaction.user):
             return await interaction.response.send_message("Tu acceso FREE o VIP PLUS no está habilitado.", ephemeral=True)
-        await interaction.response.send_modal(BuilderStepOne(vip))
+        await interaction.response.send_message(
+            "**Primero elige el tipo de página que quieres crear.** Hay opciones para tiendas, comunidades, promoción, negocios, portafolios y más.",
+            view=BuilderPageTypeView(vip), ephemeral=True
+        )
 
 
 async def create_builder_ticket(interaction: discord.Interaction, vip_required: bool = False):
