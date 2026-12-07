@@ -1133,7 +1133,7 @@ def build_engineering_review(answers: dict, vip: bool) -> str:
     )
 
 
-def build_builder_project(answers: dict, vip: bool):
+def build_builder_project(answers: dict, vip: bool, premium_finish: bool = False):
     """Crea una web estática original y una vista previa PNG. No ejecuta código generado."""
     name = (answers.get("name") or "Mi página").strip()[:90]
     purpose = (answers.get("purpose") or "Presentar un proyecto").strip()[:4000]
@@ -1248,6 +1248,41 @@ body { background: radial-gradient(circle at 12% 8%, color-mix(in srgb,var(--pri
 .hero { background: linear-gradient(135deg, color-mix(in srgb,var(--surface) 70%,transparent), color-mix(in srgb,var(--primary) 18%,transparent)); }
 .card { transition: transform .25s ease, box-shadow .25s ease; }
 .card:hover { transform: translateY(-6px); box-shadow: 0 24px 60px rgba(0,0,0,.22); }
+"""
+    css += """
+/* VΛLTRIX DESIGN SYSTEM — acabado profesional para FREE y VIP */
+:root { --shadow-soft:0 18px 55px rgba(0,0,0,.16); --ease:cubic-bezier(.2,.75,.25,1); }
+body { min-height:100vh; background-image:radial-gradient(ellipse at 12% 4%,color-mix(in srgb,var(--primary) 17%,transparent),transparent 36%),radial-gradient(ellipse at 92% 42%,color-mix(in srgb,var(--primary) 9%,transparent),transparent 34%); }
+.topbar { position:sticky;top:0;z-index:20;max-width:none;padding:16px max(5%,calc((100% - 1180px)/2));background:color-mix(in srgb,var(--bg) 78%,transparent);border-bottom:1px solid color-mix(in srgb,var(--ink) 9%,transparent);backdrop-filter:blur(18px); }
+.brand:before { content:'';display:inline-block;width:10px;height:10px;margin-right:10px;border-radius:50%;background:var(--primary);box-shadow:0 0 22px var(--primary); }
+nav a { padding:9px 12px;border-radius:999px;transition:background .2s,color .2s; }
+nav a:hover { background:color-mix(in srgb,var(--primary) 12%,transparent); }
+.hero { position:relative;isolation:isolate;overflow:hidden;min-height:390px;display:flex;flex-direction:column;justify-content:center;box-shadow:var(--shadow-soft); }
+.hero:after { content:'';position:absolute;z-index:-1;width:360px;height:360px;right:-100px;top:-140px;border-radius:50%;border:1px solid color-mix(in srgb,var(--primary) 30%,transparent);box-shadow:0 0 0 35px color-mix(in srgb,var(--primary) 4%,transparent),0 0 0 75px color-mix(in srgb,var(--primary) 3%,transparent); }
+h1 { max-width:900px;text-wrap:balance; }
+.lead { line-height:1.85; }
+.cta { transition:transform .22s var(--ease),box-shadow .22s var(--ease),filter .22s; }
+.cta:hover { transform:translateY(-3px);filter:brightness(1.08);box-shadow:0 18px 38px color-mix(in srgb,var(--primary) 34%,transparent); }
+.section-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px;margin:30px 0; }
+.card { position:relative;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.07);transition:transform .25s var(--ease),border-color .25s,box-shadow .25s; }
+.card:after { content:'';position:absolute;width:100px;height:100px;right:-48px;bottom:-55px;border-radius:50%;background:color-mix(in srgb,var(--primary) 13%,transparent); }
+.card:hover { transform:translateY(-7px);border-color:color-mix(in srgb,var(--primary) 45%,transparent);box-shadow:var(--shadow-soft); }
+.contact-panel { border:1px solid color-mix(in srgb,var(--primary) 22%,transparent);box-shadow:var(--shadow-soft); }
+footer { margin-top:40px;border-top:1px solid color-mix(in srgb,var(--ink) 9%,transparent); }
+::selection { background:var(--primary);color:white; }
+@media(max-width:760px) { .topbar { position:relative;padding:18px 5%; } .hero { min-height:320px; } h1 { font-size:clamp(2.4rem,13vw,4rem); } }
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important;transition:none!important;animation:none!important; } }
+"""
+    if premium_finish:
+        css += """
+/* VΛLTRIX FINAL POLISH — segunda pasada */
+main { padding-top:54px; }
+.hero { min-height:460px;padding:clamp(54px,10vw,125px);border-radius:38px; }
+.hero .lead { max-width:760px;font-size:clamp(1.08rem,2.2vw,1.34rem); }
+.section-grid { margin-top:34px;gap:24px; }
+.card { min-height:245px;padding:34px;border-radius:28px; }
+.card h2 { font-size:1.48rem; }
+.contact-panel { padding:clamp(28px,5vw,54px);border-radius:30px; }
 """
     if vip:
         css += """
@@ -1484,8 +1519,8 @@ class BuilderStepThree(discord.ui.Modal):
         super().__init__(title="VΛLTRIX • Funciones y detalles", timeout=600)
         self.vip, self.answers = vip, dict(answers)
         self.features = discord.ui.Label(text="Funciones de la página", description="Di qué hará cada botón, menú, galería o buscador. Ej.: abrir, filtrar o mostrar.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, placeholder="Describe el comportamiento paso a paso; si no sabes, explica tu idea.", max_length=4000, required=False))
-        self.api_need = discord.ui.Label(text="¿Necesita una API?", description="Una API conecta la web con datos o un servidor. Responde Sí o No.", component=discord.ui.TextInput(max_length=40, required=False, default="No"))
-        self.api_type = discord.ui.Label(text="Qué debe hacer la API", description="VIP PLUS: indica qué información consulta, recibe o entrega.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=2000, required=False, placeholder="Ej.: consultar estadísticas públicas de mi proyecto."))
+        self.api_need = discord.ui.Label(text="¿Necesita una API?", description=("VIP PLUS: responde Sí si requiere datos, cuentas, base de datos o servicios externos." if vip else "FREE incluye solo HTML y CSS; no necesita API."), component=discord.ui.TextInput(max_length=40, required=False, default="No", disabled=not vip))
+        self.api_type = discord.ui.Label(text="Qué debe hacer la API", description=("VIP PLUS: detalla datos, entradas, respuestas, permisos y conexiones." if vip else "Campo exclusivo VIP PLUS; FREE no genera API."), component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=2000, required=False, placeholder="Ej.: consultar estadísticas públicas y guardar preferencias...", disabled=not vip))
         self.contact = discord.ui.Label(text="Contacto y redes", description="Pega solo datos públicos que quieras mostrar: Discord, correo o redes.", component=discord.ui.TextInput(max_length=1000, required=False))
         self.extra = discord.ui.Label(text="Otros detalles", description="Añade ejemplos, referencias o requisitos que falten. Es opcional.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=4000, required=False))
         for item in (self.features, self.api_need, self.api_type, self.contact, self.extra):
@@ -1518,16 +1553,15 @@ class BuilderStepThree(discord.ui.Modal):
                     + "\n**FUNCIONES PEDIDAS:** " + info['features'][:500] + "\n\n"
                     + "La imagen adjunta es una vista previa ilustrativa del diseño, no una captura de un navegador real. "
                     + "Las funciones personalizadas se muestran como requisitos y no se consideran implementadas hasta programarlas y probarlas. "
-                    + "El generador usa plantillas y reglas locales; no es una IA generativa."
+                    + f"\n\n**ARCHIVOS:** {len(zipfile.ZipFile(io.BytesIO(zip_data)).namelist())} archivos disponibles. Puedes recibirlos juntos en ZIP o por separado.\n"
+                    + "El generador aplica un sistema de diseño local profesional; no es una IA generativa."
                 ), color=COLOR
             )
             embed.set_image(url="attachment://preview.png")
             await interaction.followup.send(
                 embed=embed,
-                files=[
-                    discord.File(io.BytesIO(zip_data), filename=f"{safe_name(info['name'])}-VALTRIX.zip"),
-                    discord.File(io.BytesIO(preview_data), filename="preview.png")
-                ]
+                files=[discord.File(io.BytesIO(preview_data), filename="preview.png")],
+                view=BuilderRefineView(self.answers, self.vip, zip_data, info)
             )
         except asyncio.TimeoutError:
             await interaction.followup.send("⏳ El generador tardó demasiado. Vuelve a iniciar el cuestionario.", ephemeral=True)
