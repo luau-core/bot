@@ -1187,7 +1187,7 @@ app.listen(port, () => console.log('API listening on ' + port));
     draw.ellipse((88, 51, 104, 67), fill="#F0C35B")
     draw.ellipse((114, 51, 130, 67), fill="#58BD83")
     draw.rounded_rectangle((205, 43, 995, 73), radius=12, fill=bg)
-    draw.text((225, 48), "vista previa · VΛLTRIX HTML", font=font_small, fill=muted)
+    draw.text((225, 48), "preview · VALTRIX HTML", font=font_small, fill=muted)
     draw.text((88, 125), name[:54], font=font_brand, fill=ink)
     draw.text((88, 205), kind[:65], font=font_small, fill=primary)
     title_lines = textwrap.wrap(name, width=27)[:2]
@@ -1305,19 +1305,18 @@ class BuilderStepOne(discord.ui.Modal):
 
 
 class BuilderStartView(discord.ui.View):
-    def __init__(self, vip: bool):
+    def __init__(self):
         super().__init__(timeout=None)
-        self.vip = vip
 
     @discord.ui.button(label="EMPEZAR CUESTIONARIO", emoji="✨",
                        style=discord.ButtonStyle.success, custom_id="valtrix:builder:start")
     async def start(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.guild is None or not isinstance(interaction.user, discord.Member):
             return await interaction.response.send_message("Usa este botón dentro del servidor.", ephemeral=True)
-        allowed = member_has_vip(interaction.user) if self.vip else member_has_free(interaction.user)
-        if not allowed:
-            return await interaction.response.send_message("Tu acceso ya no está habilitado para este plan.", ephemeral=True)
-        await interaction.response.send_modal(BuilderStepOne(self.vip))
+        vip = member_has_vip(interaction.user)
+        if not vip and not member_has_free(interaction.user):
+            return await interaction.response.send_message("Tu acceso FREE o VIP PLUS no está habilitado.", ephemeral=True)
+        await interaction.response.send_modal(BuilderStepOne(vip))
 
 
 async def create_builder_ticket(interaction: discord.Interaction):
@@ -1357,7 +1356,7 @@ async def create_builder_ticket(interaction: discord.Interaction):
                 + "\\n\\nNo escribas contraseñas, tokens ni claves secretas."
             ), color=COLOR
         )
-        await channel.send(content=interaction.user.mention, embed=embed, view=BuilderStartView(vip))
+        await channel.send(content=interaction.user.mention, embed=embed, view=BuilderStartView())
         await interaction.followup.send(f"✅ Tu espacio para crear la página está listo: {channel.mention}", ephemeral=True)
     except discord.Forbidden:
         log.exception("No se pudo crear ticket del constructor")
@@ -1398,8 +1397,7 @@ class ValtrixBot(commands.Bot):
         self.add_view(StartView(False))
         self.add_view(StartView(True))
         self.add_view(TicketView())
-        self.add_view(BuilderStartView(False))
-        self.add_view(BuilderStartView(True))
+        self.add_view(BuilderStartView())
         guild = discord.Object(id=GUILD_ID)
         try:
             synced = await self.tree.sync(guild=guild)
