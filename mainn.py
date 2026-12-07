@@ -1216,7 +1216,7 @@ def build_api_guide(answers: dict) -> str:
         "Antes de producción implementa y prueba las rutas, valida entradas y protege secretos en variables de entorno.",
         "Nunca subas .env al repositorio."
     ]
-    return "\\n".join(lines)
+    return chr(10).join(lines)
 
 def build_builder_project(answers: dict, vip: bool, premium_finish: bool = False):
     """Crea una web estática original y una vista previa PNG. No ejecuta código generado."""
@@ -1802,6 +1802,12 @@ async def deliver_builder_result(interaction: discord.Interaction, answers: dict
                 + "La vista previa es ilustrativa; revisa el sitio en navegador antes de publicarlo."
             ), color=COLOR
         )
+        if info.get("api"):
+            embed.add_field(
+                name="🔌 API INCLUIDA • QUÉ HACE Y CÓMO USARLA",
+                value="El ZIP incluye api/GUIA-API.txt con endpoints, instalación, pruebas, conexión desde la web y publicación. Incluye /api/health y /api/info; la lógica personalizada solicitada todavía debe implementarse y probarse.",
+                inline=False
+            )
         embed.set_image(url="attachment://preview.png")
         await interaction.followup.send(
             embed=embed, files=[discord.File(io.BytesIO(preview_data), filename="preview.png")],
