@@ -1369,39 +1369,27 @@ app.listen(port, () => console.log('API listening on ' + port));
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("index.html", html_page)
         archive.writestr("styles.css", css)
-        archive.writestr("ENGINEERING-REVIEW.txt", build_engineering_review(answers, vip))
-        archive.writestr(
-            "FUNCIONES-Y-ALCANCE.txt",
-            "VΛLTRIX HTML — QUÉ HACE ESTE PROYECTO\n"
-            "=====================================\n\n"
-            "IMPLEMENTADO EN ESTA ENTREGA\n"
-            "- Presentación principal con el nombre, tipo y texto indicados.\n"
-            "- Menú con enlaces a las secciones generadas.\n"
-            "- Botón principal con el destino indicado (si el enlace es válido).\n"
-            "- Diseño adaptable a pantallas pequeñas y grandes.\n"
-            + ("- VIP PLUS: menú móvil, alternancia de tema, desplazamiento suave y animaciones de entrada.\n" if vip else "- FREE: HTML + CSS, sin JavaScript.\n")
-            + ("- Estilo glass aplicado.\n" if glass else "")
-            + ("- Decoración de partículas aplicada.\n" if any(word in visual_request for word in ("particula", "partícula", "particle", "estrellas", "stars", "polvo brillante")) else "")
-            + "\nSOLICITUDES ADICIONALES DEL USUARIO\n" + features + "\n"
-            + extra + "\n\n"
-            + "Las solicitudes adicionales quedan documentadas; no se deben considerar implementadas automáticamente si no aparecen en la lista anterior.\n"
-            + "Las APIs generadas son solo un esqueleto inicial y requieren lógica, pruebas y configuración.\n"
-        )
         if vip:
-            archive.writestr("VIP-ADVANCED-SPEC.txt", "VIP PLUS STUDIO\n" + "Estilo solicitado: " + style_hint + "\n" + "Funciones solicitadas: " + features + "\n" + "Detalles extra: " + extra + "\n\nIncluye controles de menú móvil, cambio de tema y animaciones de entrada. Las funciones específicas adicionales deben implementarse y probarse según el proyecto.\n")
-        archive.writestr("README.txt",
-            "VΛLTRIX PAGE CREATOR\n"
-            f"Nombre: {name}\nTipo: {kind}\nObjetivo: {purpose}\n"
-            f"Nivel: {'VIP PLUS' if vip else 'FREE'}\n"
-            "Abre index.html en un navegador. Personaliza styles.css.\n"
-            + ("JavaScript incluido. Revisa script.js antes de publicar.\n" if vip else "Versión FREE: sin JavaScript generado.\n")
-            + ("Incluye carpeta api/ con un esqueleto de API que requiere completar y probar.\n" if api_files else "")
-            + "No se han creado claves, cuentas, servicios remotos ni secretos.\n"
-        )
-        if vip:
+            archive.writestr("ENGINEERING-REVIEW.txt", build_engineering_review(answers, vip))
+            archive.writestr(
+                "FUNCIONES-Y-ALCANCE.txt",
+                "VΛLTRIX HTML — QUÉ HACE ESTE PROYECTO\n"
+                "=====================================\n\n"
+                "Implementado: estructura semántica, menú de secciones, CTA, diseño responsive y controles VIP.\n"
+                "Solicitudes y requisitos: " + features + "\n" + extra + "\n\n"
+                "Las funciones personalizadas y la API requieren lógica, configuración y pruebas antes de producción.\n"
+            )
+            archive.writestr("VIP-ADVANCED-SPEC.txt", "VIP PLUS STUDIO\nEstilo: " + style_hint + "\nFunciones: " + features + "\nAPI solicitada: " + api_type + "\nDetalles: " + extra + "\n")
+            archive.writestr("README.txt",
+                "VΛLTRIX PAGE CREATOR VIP PLUS\n"
+                f"Nombre: {name}\nTipo: {kind}\nObjetivo: {purpose}\n"
+                "Abre index.html. Personaliza styles.css. Revisa script.js y completa las funciones personalizadas.\n"
+                + ("Incluye carpeta api/ con una base inicial que debes completar y probar.\n" if api_files else "")
+                + "No se han creado claves, cuentas ni secretos.\n"
+            )
             archive.writestr("script.js", js)
-        for path, content in api_files.items():
-            archive.writestr(path, content)
+            for path, content in api_files.items():
+                archive.writestr(path, content)
 
     width, height = 1200, 850
     image = Image.new("RGB", (width, height), bg)
