@@ -1514,12 +1514,93 @@ class BuilderStepTwo(discord.ui.Modal):
         )
 
 
+class BuilderDownloadView(discord.ui.View):
+    def __init__(self, zip_data: bytes, project_name: str):
+        super().__init__(timeout=900)
+        self.zip_data = zip_data
+        self.project_name = safe_name(project_name)
+
+    @discord.ui.button(label="Descargar ZIP", emoji="📦", style=discord.ButtonStyle.success)
+    async def download_zip(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message(
+            "📦 Aquí tienes el proyecto completo en un solo ZIP.",
+            file=discord.File(io.BytesIO(self.zip_data), filename=f"{self.project_name}-VALTRIX.zip"),
+            ephemeral=True
+        )
+
+    @discord.ui.button(label="Archivos separados", emoji="📁", style=discord.ButtonStyle.primary)
+    async def download_separate(self, interaction: discord.Interaction, button: discord.ui.Button):
+        try:
+            with zipfile.ZipFile(io.BytesIO(self.zip_data), "r") as archive:
+                files = [
+                    discord.File(io.BytesIO(archive.read(name)), filename=name.replace("/", "-"))
+                    for name in archive.namelist() if not name.endswith("/")
+                ]
+            await interaction.response.send_message(
+                f"📁 Proyecto separado en **{len(files)} archivos**. Descarga todos los adjuntos.",
+                files=files, ephemeral=True
+            )
+        except Exception:
+            log.exception("No se pudieron preparar los archivos separados")
+            await interaction.response.send_message(
+                "❌ No pude preparar los archivos separados. Prueba la opción ZIP.",
+                ephemeral=True
+            )
+
+
+class BuilderRefineView(discord.ui.View):
+    def __init__(self, answers: dict, vip: bool, zip_data: bytes, info: dict):
+        super().__init__(timeout=900)
+        self.answers = dict(answers)
+        self.vip = vip
+        self.zip_data = zip_data
+        self.info = dict(info)
+
+    @discord.ui.button(label="Sí, complétala y mejórala", emoji="✨", style=discord.ButtonStyle.success)
+    async def refine_yes(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        try:
+            refined_zip, refined_preview, refined_info = await asyncio.wait_for(
+                asyncio.to_thread(build_builder_project, self.answers, self.vip, True), timeout=35
+            )
+            embed = discord.Embed(
+                title="✨ VΛLTRIX • Página completada y refinada",
+                description=(
+                    f"**Proyecto:** {refined_info['name']}\n"
+                    "**Mejoras aplicadas:** jerarquía visual más marcada, composición ampliada, "
+                    "tarjetas con más presencia, espaciado refinado, mejor adaptación móvil y "
+                    "acabado visual de segunda pasada.\n\n"
+                    f"**Archivos incluidos:** {len(zipfile.ZipFile(io.BytesIO(refined_zip)).namelist())}. "
+                    "Elige ZIP o archivos separados."
+                ), color=COLOR
+            )
+            embed.set_image(url="attachment://preview-refinada.png")
+            await interaction.followup.send(
+                embed=embed,
+                files=[discord.File(io.BytesIO(refined_preview), filename="preview-refinada.png")],
+                view=BuilderDownloadView(refined_zip, refined_info["name"]), ephemeral=True
+            )
+        except Exception:
+            log.exception("Error en la segunda pasada de acabado")
+            await interaction.followup.send(
+                "❌ No pude completar la segunda pasada. La primera versión sigue disponible; usa el mensaje anterior.",
+                ephemeral=True
+            )
+
+    @discord.ui.button(label="No, así está bien", emoji="👌", style=discord.ButtonStyle.secondary)
+    async def refine_no(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message(
+            "Perfecto. No haré cambios adicionales. Elige cómo quieres recibir tu página:",
+            view=BuilderDownloadView(self.zip_data, self.info["name"]), ephemeral=True
+        )
+
+
 class BuilderStepThree(discord.ui.Modal):
     def __init__(self, vip: bool, answers: dict):
         super().__init__(title="VΛLTRIX • Funciones y detalles", timeout=600)
         self.vip, self.answers = vip, dict(answers)
         self.features = discord.ui.Label(text="Funciones de la página", description="Di qué hará cada botón, menú, galería o buscador. Ej.: abrir, filtrar o mostrar.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, placeholder="Describe el comportamiento paso a paso; si no sabes, explica tu idea.", max_length=4000, required=False))
-        self.api_need = discord.ui.Label(text="¿Necesita una API?", description=("VIP PLUS: responde Sí si requiere datos, cuentas, base de datos o servicios externos." if vip else "FREE incluye solo HTML y CSS; no necesita API."), component=discord.ui.TextInput(max_length=40, required=False, default="No", disabled=not vip))
+        self.api_need = discord.ui.Label(text="¿Necesita una API?", description=("VIP PLUS: responde Sí si requiere datos, cuentas, base de datos o servicios externos." if vip else "FREE incluye solo HTML y CSS; no necesita API."), component=discord.ui.TextInput(max_length=40, required=False, default="No"))
         self.api_type = discord.ui.Label(text="Qué debe hacer la API", description=("VIP PLUS: detalla datos, entradas, respuestas, permisos y conexiones." if vip else "Campo exclusivo VIP PLUS; FREE no genera API."), component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=2000, required=False, placeholder="Ej.: consultar estadísticas públicas y guardar preferencias...", disabled=not vip))
         self.contact = discord.ui.Label(text="Contacto y redes", description="Pega solo datos públicos que quieras mostrar: Discord, correo o redes.", component=discord.ui.TextInput(max_length=1000, required=False))
         self.extra = discord.ui.Label(text="Otros detalles", description="Añade ejemplos, referencias o requisitos que falten. Es opcional.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=4000, required=False))
