@@ -1147,12 +1147,12 @@ app.listen(port, () => console.log('API listening on ' + port));
   }
 }
 """
-        api_files["api/.env.example"] = "PORT=3000\\nAPP_NAME=VΛLTRIX project\\n"
+        api_files["api/.env.example"] = "PORT=3000\nAPP_NAME=VΛLTRIX project\n"
         api_files["api/API-NOTES.txt"] = (
-            "Solicitud descrita por el usuario:\\n" + api_type + "\\n\\n"
+            "Solicitud descrita por el usuario:\n" + api_type + "\n\n"
             "Se entrega una base de API con health/info, límites de petición y cabeceras seguras. "
             "No contiene claves reales, autenticación, base de datos ni endpoints privados. "
-            "Completa y prueba las rutas antes de desplegar. Nunca subas .env al repositorio.\\n"
+            "Completa y prueba las rutas antes de desplegar. Nunca subas .env al repositorio.\n"
         )
 
     zip_buffer = io.BytesIO()
@@ -1263,10 +1263,10 @@ class BuilderStepThree(discord.ui.Modal):
             embed = discord.Embed(
                 title="✨ Tu página está preparada",
                 description=(
-                    f"**Nombre:** {info['name']}\\n**Plan:** {'👑 VIP PLUS' if info['vip'] else '🌐 FREE'}\\n"
-                    f"**Secciones:** {info['sections']}\\n"
-                    f"**JavaScript:** {'Incluido' if info['vip'] else 'No incluido en FREE'}\\n"
-                    f"**API inicial:** {'Incluida' if info['api'] else 'No solicitada / no disponible en FREE'}\\n\\n"
+                    f"**Nombre:** {info['name']}\n**Plan:** {'👑 VIP PLUS' if info['vip'] else '🌐 FREE'}\n"
+                    f"**Secciones:** {info['sections']}\n"
+                    f"**JavaScript:** {'Incluido' if info['vip'] else 'No incluido en FREE'}\n"
+                    f"**API inicial:** {'Incluida' if info['api'] else 'No solicitada / no disponible en FREE'}\n\n"
                     "La imagen es una vista previa ilustrativa; abre el ZIP para ver el HTML real."
                 ), color=COLOR
             )
