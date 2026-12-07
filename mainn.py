@@ -1448,7 +1448,7 @@ class BuilderStepThree(discord.ui.Modal):
     def __init__(self, vip: bool, answers: dict):
         super().__init__(title="VΛLTRIX • Funciones y detalles", timeout=600)
         self.vip, self.answers = vip, dict(answers)
-        self.features = discord.ui.Label(text="Funciones de la página", description="Qué debe pasar al tocar botones o abrir menús. Ej.: galería, buscador, pestañas, filtros, reproductor visual.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, placeholder="Describe lo que debe hacer. Puedes escribir una lista o una frase.", max_length=4000, required=False))
+        self.features = discord.ui.Label(text="Funciones de la página", description="Explica qué deben hacer botones, menús, galerías, buscadores, pestañas o filtros.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, placeholder="Describe lo que debe hacer. Puedes escribir una lista o una frase.", max_length=4000, required=False))
         self.api_need = discord.ui.Label(text="¿Necesita una API?", description="Una API conecta la página con un servidor o datos. Responde Sí o No.", component=discord.ui.TextInput(max_length=40, required=False, default="No"))
         self.api_type = discord.ui.Label(text="Qué debe hacer la API", description="Solo VIP PLUS. Explica qué datos recibe, qué devuelve y para qué sirve.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=2000, required=False, placeholder="Ej.: consultar estadísticas públicas de mi proyecto."))
         self.contact = discord.ui.Label(text="Contacto y redes", description="Correo, Discord o redes que quieras mostrar públicamente. No pongas claves.", component=discord.ui.TextInput(max_length=1000, required=False))
