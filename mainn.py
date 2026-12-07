@@ -1218,6 +1218,24 @@ def build_api_guide(answers: dict) -> str:
     ]
     return chr(10).join(lines)
 
+def _builder_stock_photo_url(kind: str) -> str:
+    """Fotografía editorial pública de Unsplash según el tipo de proyecto."""
+    text_kind = (kind or "").casefold()
+    choices = [
+        (("gaming", "esport", "juego", "videojuego"), "photo-1542751371-adc38448a05e"),
+        (("comunidad", "discord", "social"), "photo-1529156069898-49953e39b3ac"),
+        (("tienda", "producto", "marca"), "photo-1523275335684-37898b6baf30"),
+        (("evento", "promocionar", "promoción"), "photo-1492684223066-81342ee5ff30"),
+        (("portafolio", "programación", "programacion", "dashboard", "aplicación", "aplicacion"), "photo-1498050108023-c5249f4df085"),
+        (("negocio", "empresa", "servicio"), "photo-1497366754035-f200968a6e72"),
+        (("restaurante", "comida"), "photo-1517248135467-4c7edcad34c4"),
+        (("música", "musica", "artista"), "photo-1516280440614-37939bbacd81"),
+        (("turismo", "viaje"), "photo-1500530855697-b586d89ba3ee"),
+    ]
+    photo_id = next((pid for words, pid in choices if any(word in text_kind for word in words)), "photo-1516321318423-f06f85e504b3")
+    return f"https://images.unsplash.com/{photo_id}?auto=format&fit=crop&w=1400&q=88"
+
+
 def build_builder_project(answers: dict, vip: bool, premium_finish: bool = False):
     """Crea una web estática original y una vista previa PNG. No ejecuta código generado."""
     name = (answers.get("name") or "Mi página").strip()[:90]
@@ -1231,8 +1249,9 @@ def build_builder_project(answers: dict, vip: bool, premium_finish: bool = False
     cta = (answers.get("cta") or "Conocer más").strip()[:70]
     cta_url = _builder_safe_link(answers.get("cta_url", ""))
     features = (answers.get("features") or "Diseño adaptable y navegación sencilla").strip()[:4000]
-    api_need = (answers.get("api_need") or "No").strip()[:40]
-    api_type = (answers.get("api_type") or "").strip()[:2000]
+    # La API solo existe en el plan VIP PLUS; nunca confiar en valores enviados por FREE.
+    api_need = (answers.get("api_need") or "No").strip()[:40] if vip else "No"
+    api_type = (answers.get("api_type") or "").strip()[:2000] if vip else ""
     contact = (answers.get("contact") or "").strip()[:1000]
     extra = (answers.get("extra") or "").strip()[:4000]
 
@@ -1255,10 +1274,13 @@ def build_builder_project(answers: dict, vip: bool, premium_finish: bool = False
     safe_sections = [html.escape(x[:90]) for x in section_names]
     photo_data = answers.get("photo_data")
     photo_ext = answers.get("photo_ext", "jpg")
-    photo_placement = (answers.get("photo_request") or "En una sección destacada").strip()
+    photo_placement = (answers.get("photo_request") or "Imagen destacada").strip()
+    no_photo_requested = bool(re.match(r"^(?:no\\b|sin\\s+foto\\b|ninguna\\b|no\\s+quiero\\b)", photo_placement.lower()))
+    photo_url = answers.get("photo_url", "")
+    photo_src = f"assets/user-photo.{photo_ext}" if photo_data else photo_url
     photo_markup = (
-        f'<figure class="photo-feature"><img src="assets/user-photo.{photo_ext}" alt="{html.escape(answers.get("photo_alt") or name, quote=True)}"><figcaption>{html.escape(photo_placement[:180])}</figcaption></figure>'
-        if photo_data else ""
+        f'<figure class="photo-feature"><img src="{html.escape(photo_src, quote=True)}" alt="{html.escape(answers.get("photo_alt") or name, quote=True)}" loading="eager"><figcaption>{html.escape(photo_placement[:180])}</figcaption></figure>'
+        if (photo_data or (photo_url and not no_photo_requested)) else ""
     )
     nav = "".join(f'<a href="#section-{i+1}">{label}</a>' for i, label in enumerate(safe_sections))
     cards = "".join(
@@ -1572,11 +1594,16 @@ app.listen(port, () => console.log('API listening on ' + port));
             draw.rounded_rectangle((width - 88 - 365, 175, width - 88, 425), radius=24, outline=primary, width=3)
         except Exception:
             log.exception("No se pudo incluir la foto en la vista previa")
+    elif photo_url:
+        # Si la descarga de la foto no estuvo disponible, muestra una composición editorial,
+        # nunca el círculo vacío anterior.
+        draw.rounded_rectangle((width - 88 - 365, 175, width - 88, 425), radius=24, fill=primary, outline=primary, width=3)
+        draw.rounded_rectangle((width - 335, 210, width - 105, 390), radius=20, fill=surface)
+        draw.ellipse((width - 280, 235, width - 160, 355), fill=primary)
+        _safe_preview_text(draw, (width - 315, 365), "IMAGEN DESTACADA", font_small, ink)
     else:
         draw.rounded_rectangle((width - 88 - 365, 175, width - 88, 425), radius=24, fill=surface, outline=primary, width=2)
-        draw.ellipse((width - 280, 205, width - 100, 385), outline=primary, width=3)
-        draw.ellipse((width - 245, 240, width - 135, 350), fill=primary)
-        _safe_preview_text(draw, (width - 335, 385), "VISUAL FEATURE", font_small, muted)
+        _safe_preview_text(draw, (width - 335, 285), "SIN FOTOGRAFÍA", font_small, muted)
     _safe_preview_text(draw, (88, 790), "DISENO RESPONSIVE · " + ("VIP PLUS" if vip else "FREE"), font_small, muted)
     preview = io.BytesIO()
     image.save(preview, format="PNG", optimize=True)
@@ -1584,7 +1611,7 @@ app.listen(port, () => console.log('API listening on ' + port));
         "name": name, "vip": vip, "api": bool(api_files), "sections": len(section_names),
         "style": style_hint, "features": features, "glass": glass,
         "particles": any(word in visual_request for word in ("particula", "partícula", "particle", "estrellas", "stars", "polvo brillante")),
-        "requested_api": api_need, "photo": bool(photo_data),
+        "requested_api": api_need, "photo": bool(photo_data or photo_url),
         "photo_placement": photo_placement
     }
 
@@ -1660,7 +1687,7 @@ class DeploymentPlatformSelect(discord.ui.Select):
     def __init__(self, api_enabled: bool):
         self.api_enabled = api_enabled
         options = [
-            discord.SelectOption(label="Vercel", value="vercel", description="Frontend estático", emoji="▲"),
+            discord.SelectOption(label="Vercel", value="vercel", description="Frontend estático", emoji="🔺"),
             discord.SelectOption(label="Netlify", value="netlify", description="Frontend estático", emoji="🌐"),
             discord.SelectOption(label="GitHub Pages", value="github", description="Frontend estático", emoji="🐙"),
             discord.SelectOption(label="Railway", value="railway", description="API / servidor Node.js", emoji="🚂"),
@@ -1765,7 +1792,7 @@ class BuilderRefineView(discord.ui.View):
             await interaction.followup.send(
                 embed=embed,
                 files=[discord.File(io.BytesIO(refined_preview), filename="preview-refinada.png")],
-                view=BuilderDownloadView(refined_zip, refined_info["name"], bool(self.answers.get("api_need", "").strip().lower().startswith(("si", "sí", "yes")))), ephemeral=True
+                view=BuilderDownloadView(refined_zip, refined_info["name"], bool(refined_info.get("api", False))), ephemeral=True
             )
         except Exception:
             log.exception("Error en la segunda pasada de acabado")
@@ -1778,7 +1805,7 @@ class BuilderRefineView(discord.ui.View):
     async def refine_no(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_message(
             "Perfecto. No haré cambios adicionales. Elige cómo quieres recibir tu página:",
-            view=BuilderDownloadView(self.zip_data, self.info["name"], bool(self.answers.get("api_need", "").strip().lower().startswith(("si", "sí", "yes")))), ephemeral=True
+            view=BuilderDownloadView(self.zip_data, self.info["name"], bool(self.info.get("api", False))), ephemeral=True
         )
 
 
@@ -1798,9 +1825,34 @@ async def deliver_builder_result(interaction: discord.Interaction, answers: dict
         await interaction.edit_original_response(embed=progress_embed)
 
     try:
-        await progress("Analizando tu solicitud", "Organizando secciones, estilo visual y recursos solicitados…", 12)
+        # Nunca permitir que un estado o campo manipulado de FREE active una API.
+        answers = dict(answers)
+        if not vip:
+            answers.pop("api_need", None)
+            answers.pop("api_type", None)
+        # Si no pidió expresamente omitir imágenes y no subió una, integrar una fotografía
+        # pública de alta resolución adecuada al tipo de página.
+        photo_request = (answers.get("photo_request") or "").strip().lower()
+        explicit_no_photo = bool(re.match(r"^(?:no\\b|sin\\s+foto\\b|ninguna\\b|no\\s+quiero\\b)", photo_request))
+        if not answers.get("photo_data") and not explicit_no_photo:
+            try:
+                from aiohttp import ClientSession, ClientTimeout
+                photo_url = _builder_stock_photo_url(answers.get("kind", ""))
+                async with ClientSession(timeout=ClientTimeout(total=9, connect=4)) as session:
+                    async with session.get(photo_url, allow_redirects=True) as response:
+                        if response.status == 200 and (response.headers.get("Content-Type", "").lower().startswith("image/")):
+                            image_bytes = await response.read()
+                            if 1024 < len(image_bytes) <= 8 * 1024 * 1024:
+                                answers["photo_data"] = image_bytes
+                                answers["photo_ext"] = "jpg"
+                                answers["photo_alt"] = f"Imagen ilustrativa para {answers.get('kind', 'el proyecto')}"
+                                answers["photo_request"] = answers.get("photo_request") or "Imagen destacada"
+            except Exception:
+                log.warning("No se pudo descargar la fotografía de muestra; se conservará una alternativa visual.", exc_info=True)
+                answers["photo_url"] = _builder_stock_photo_url(answers.get("kind", ""))
+        await progress("Analizando tu solicitud", "Organizando secciones, estilo visual y fotografía…", 12)
         zip_data, preview_data, info = await asyncio.wait_for(
-            asyncio.to_thread(build_builder_project, answers, vip), timeout=45
+            asyncio.to_thread(build_builder_project, answers, vip), timeout=55
         )
         await progress("Generando y revisando archivos", "La estructura HTML, CSS y los recursos están preparados. Comprobando el paquete…", 72)
         with zipfile.ZipFile(io.BytesIO(zip_data), "r") as check_zip:
@@ -1862,6 +1914,8 @@ class BuilderPhotoUploadView(discord.ui.View):
         if interaction.user.id != self.owner_id:
             return await interaction.response.send_message("Este cuestionario pertenece a otra persona.", ephemeral=True)
         await interaction.response.defer(thinking=True, ephemeral=True)
+        if not with_photo:
+            self.answers["photo_request"] = "no"
         if with_photo:
             if interaction.channel is None:
                 return await interaction.followup.send("No encuentro el ticket para buscar la foto.", ephemeral=True)
@@ -1903,17 +1957,27 @@ class BuilderStepThree(discord.ui.Modal):
         super().__init__(title="VΛLTRIX • Funciones y detalles", timeout=600)
         self.vip, self.answers = vip, dict(answers)
         self.features = discord.ui.Label(text="Funciones de la página", description="Di qué hará cada botón, menú, galería o buscador. Ej.: abrir, filtrar o mostrar.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, placeholder="Describe el comportamiento paso a paso; si no sabes, explica tu idea.", max_length=4000, required=False))
-        self.api_need = discord.ui.Label(text="¿Necesita una API?", description=("VIP PLUS: responde Sí si requiere datos, cuentas, base de datos o servicios externos." if vip else "FREE incluye solo HTML y CSS; no necesita API."), component=discord.ui.TextInput(max_length=40, required=False, default="No"))
-        self.api_type = discord.ui.Label(text="Qué debe hacer la API", description=("VIP PLUS: detalla datos, entradas, respuestas, permisos y conexiones." if vip else "Campo exclusivo VIP PLUS; FREE no genera API."), component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=2000, required=False, placeholder="Ej.: consultar estadísticas públicas y guardar preferencias..."))
         self.contact = discord.ui.Label(text="Contacto y redes", description="Pega solo datos públicos que quieras mostrar: Discord, correo o redes.", component=discord.ui.TextInput(max_length=1000, required=False))
         self.extra = discord.ui.Label(text="Otros detalles", description="Añade ejemplos, referencias o requisitos que falten. Es opcional.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=4000, required=False))
-        for item in (self.features, self.api_need, self.api_type, self.contact, self.extra):
-            self.add_item(item)
+        self.add_item(self.features)
+        if vip:
+            self.api_need = discord.ui.Label(text="¿Necesita una API?", description="VIP PLUS: responde Sí si requiere datos, cuentas, base de datos o servicios externos.", component=discord.ui.TextInput(max_length=40, required=False, default="No"))
+            self.api_type = discord.ui.Label(text="Qué debe hacer la API", description="Describe datos, entradas, respuestas, permisos y conexiones que necesitas.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=2000, required=False, placeholder="Ej.: consultar estadísticas públicas y guardar preferencias..."))
+            self.add_item(self.api_need)
+            self.add_item(self.api_type)
+        self.add_item(self.contact)
+        self.add_item(self.extra)
 
     async def on_submit(self, interaction: discord.Interaction):
-        self.answers.update({"features": self.features.component.value, "api_need": self.api_need.component.value,
-                             "api_type": self.api_type.component.value, "contact": self.contact.component.value,
+        self.answers.update({"features": self.features.component.value,
+                             "contact": self.contact.component.value,
                              "extra": self.extra.component.value})
+        if self.vip:
+            self.answers["api_need"] = self.api_need.component.value
+            self.answers["api_type"] = self.api_type.component.value
+        else:
+            self.answers.pop("api_need", None)
+            self.answers.pop("api_type", None)
         wants_photo = self.answers.get("photo_request", "").strip().lower()
         no_photo = bool(re.match(r"^(?:no\b|sin\s+foto\b|ninguna\b|no\s+quiero\b)", wants_photo))
         if wants_photo and not no_photo:
