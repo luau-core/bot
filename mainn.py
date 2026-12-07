@@ -1022,6 +1022,69 @@ def _safe_preview_text(draw, xy, value, font, fill):
         draw.text(xy, value.encode("latin-1", "replace").decode("latin-1"), font=font, fill=fill)
 
 
+ENGINEERING_PROFILE = """\
+PERFIL DE INGENIERÍA VΛLTRIX
+Actúa como arquitecto de software y desarrollador web sénior: trabaja con rigor,
+criterio técnico, seguridad por diseño, accesibilidad, rendimiento y mantenimiento.
+Antes de implementar: identifica objetivo, usuarios, requisitos, restricciones,
+estructura, componentes y riesgos. Elige la solución más simple que cumpla el objetivo.
+Durante la implementación: escribe código semántico, modular, legible y responsive;
+valida entradas; evita secretos en el cliente; aplica mínimo privilegio; documenta APIs.
+Antes de entregar: revisa rutas, enlaces, dependencias, estados vacíos, errores,
+móvil/escritorio, accesibilidad básica y consistencia entre archivos.
+No inventes pruebas, resultados, títulos, certificaciones ni capacidades. Distingue
+entre lo generado, lo inspeccionado y lo realmente ejecutado. Si falta información,
+declara el supuesto y solicita el dato esencial. Rechaza funciones de robo de credenciales,
+exfiltración, malware, evasión de controles o acceso no autorizado.
+La mejora continua consiste en convertir errores reproducibles en pruebas y correcciones,
+no en afirmar que el sistema aprende por sí solo.
+"""
+
+
+def build_engineering_review(answers: dict, vip: bool) -> str:
+    """Genera una especificación/revisión técnica determinista, sin fingir razonamiento de IA."""
+    name = (answers.get("name") or "Proyecto web").strip()
+    kind = (answers.get("kind") or "Página web").strip()
+    purpose = (answers.get("purpose") or "No especificado").strip()
+    features = (answers.get("features") or "Diseño responsive y navegación").strip()
+    api_need = (answers.get("api_need") or "No").strip()
+    api_requested = vip and bool(re.match(r"^(si|sí|yes|y|true)\\b", api_need.lower()))
+    api_type = (answers.get("api_type") or "No especificada").strip()
+    sections = _builder_sections(answers.get("sections", ""))
+    checks = [
+        "HTML semántico y estructura de encabezados: revisar en navegador.",
+        "Diseño adaptable: comprobar anchos móvil, tablet y escritorio.",
+        "Accesibilidad: teclado, foco visible, contraste, etiquetas y texto alternativo.",
+        "Seguridad: no insertar secretos en HTML/JS; validar cualquier dato del servidor.",
+        "Rendimiento: optimizar imágenes, limitar dependencias y evitar scripts innecesarios.",
+        "Enlaces y navegación: verificar destinos y estados de error.",
+    ]
+    if api_requested:
+        checks.extend([
+            "API: definir contrato, esquema de entrada/salida, errores y autenticación antes de producción.",
+            "Servidor: configurar CORS restrictivo, límites, validación y registros sin datos sensibles.",
+            "Pruebas: crear pruebas unitarias e integración para cada endpoint.",
+        ])
+    return (
+        "VΛLTRIX HTML — ESPECIFICACIÓN Y REVISIÓN DE INGENIERÍA\\n"
+        "====================================================\\n\\n"
+        + ENGINEERING_PROFILE + "\\n"
+        + f"PROYECTO: {name}\\nTIPO: {kind}\\nOBJETIVO: {purpose}\\n"
+        + f"PLAN: {'VIP PLUS' if vip else 'FREE'}\\n"
+        + f"FUNCIONES SOLICITADAS: {features}\\n"
+        + f"SECCIONES: {', '.join(sections)}\\n"
+        + f"API: {'Base inicial solicitada; comportamiento personalizado pendiente de implementación' if api_requested else 'No solicitada / no incluida'}\\n"
+        + f"DETALLE API: {api_type}\\n\\n"
+        + "LISTA DE CONTROL ANTES DE PUBLICAR\\n"
+        + "\\n".join("- [ ] " + item for item in checks)
+        + "\\n\\nESTADO HONESTO\\n"
+        + "- Archivos generados localmente mediante plantillas y reglas deterministas.\\n"
+        + "- Esta revisión no ejecuta un navegador, no realiza pruebas automáticas y no certifica seguridad.\\n"
+        + "- La API, si existe, es una estructura inicial; no implementa por sí sola la lógica de negocio solicitada.\\n"
+        + "- Revisa y prueba el proyecto antes de desplegarlo.\\n"
+    )
+
+
 def build_builder_project(answers: dict, vip: bool):
     """Crea una web estática original y una vista previa PNG. No ejecuta código generado."""
     name = (answers.get("name") or "Mi página").strip()[:90]
@@ -1167,6 +1230,7 @@ app.listen(port, () => console.log('API listening on ' + port));
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("index.html", html_page)
         archive.writestr("styles.css", css)
+        archive.writestr("ENGINEERING-REVIEW.txt", build_engineering_review(answers, vip))
         archive.writestr("README.txt",
             "VΛLTRIX PAGE CREATOR\n"
             f"Nombre: {name}\nTipo: {kind}\nObjetivo: {purpose}\n"
@@ -1275,7 +1339,7 @@ class BuilderStepThree(discord.ui.Modal):
                     f"**Secciones:** {info['sections']}\n"
                     f"**JavaScript:** {'Incluido' if info['vip'] else 'No incluido en FREE'}\n"
                     f"**API inicial:** {'Incluida' if info['api'] else 'No solicitada / no disponible en FREE'}\n\n"
-                    "La imagen es una vista previa ilustrativa; abre el ZIP para ver el HTML real."
+                    "Incluye una especificación y lista de revisión de ingeniería. El motor es local y basado en reglas, no una IA generativa."
                 ), color=COLOR
             )
             embed.set_image(url="attachment://preview.png")
