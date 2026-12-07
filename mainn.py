@@ -1967,7 +1967,7 @@ class BuilderStartView(discord.ui.View):
         super().__init__(timeout=None)
         self.add_item(CloseTicketButton())
 
-    @discord.ui.button(label="Dame ideas para mi página", emoji="💡", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Dame ideas para mi página", emoji="💡", style=discord.ButtonStyle.secondary, row=1, custom_id="valtrix:builder:ideas")
     async def ideas(self, interaction: discord.Interaction, button: discord.ui.Button):
         embed = discord.Embed(title="💡 VΛLTRIX • INSPIRACIÓN WEB", description="Puedes combinar ideas o describir una completamente diferente.", color=COLOR)
         embed.add_field(name="🎮 Gaming / comunidad", value="Perfiles, rankings, eventos, galería de clips, noticias, normas y botón para unirse a Discord.", inline=False)
