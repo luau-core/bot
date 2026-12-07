@@ -1344,6 +1344,29 @@ app.listen(port, () => console.log('API listening on ' + port));
     }
 
 
+class BuilderStepTwoView(discord.ui.View):
+    def __init__(self, vip: bool, answers: dict):
+        super().__init__(timeout=600)
+        self.vip, self.answers = vip, dict(answers)
+
+    @discord.ui.button(label="CONTINUAR • DISEÑO VISUAL", emoji="🎨", style=discord.ButtonStyle.primary)
+    async def continue_step(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(BuilderStepTwo(self.vip, self.answers))
+
+
+class BuilderStepThreeView(discord.ui.View):
+    def __init__(self, vip: bool, answers: dict):
+        super().__init__(timeout=600)
+        self.vip, self.answers = vip, dict(answers)
+
+    @discord.ui.button(label="CONTINUAR • FUNCIONES Y DETALLES", emoji="⚙️", style=discord.ButtonStyle.primary)
+    async def continue_step(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message(
+            "✅ **Parte 2 guardada.** Pulsa el botón para continuar con las funciones, API y detalles extra.",
+            view=BuilderStepThreeView(self.vip, self.answers), ephemeral=True
+        )
+
+
 class BuilderStepTwo(discord.ui.Modal):
     def __init__(self, vip: bool, answers: dict):
         super().__init__(title="VΛLTRIX • Diseño visual", timeout=600)
@@ -1425,7 +1448,10 @@ class BuilderStepOne(discord.ui.Modal):
         answers = {"name": self.name.component.value, "kind": self.kind.component.value,
                    "purpose": self.purpose.component.value, "description": self.description.component.value,
                    "language": self.language.component.value}
-        await interaction.response.send_modal(BuilderStepTwo(self.vip, answers))
+        await interaction.response.send_message(
+            "✅ **Parte 1 guardada.** Ahora pulsa el botón para configurar el diseño, colores y estilo visual.",
+            view=BuilderStepTwoView(self.vip, answers), ephemeral=True
+        )
 
 
 class BuilderStartView(discord.ui.View):
