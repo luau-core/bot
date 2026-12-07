@@ -743,8 +743,8 @@ class PageModal(discord.ui.Modal):
                 except asyncio.TimeoutError:
                     log.exception("El analizador local superó el límite de tiempo.")
                     ai_report = (
-                        "ANÁLISIS LOCAL INCOMPLETO\\n"
-                        "El análisis superó el límite de 30 segundos. La exportación de archivos continúa.\\n"
+                        "ANÁLISIS LOCAL INCOMPLETO\n"
+                        "El análisis superó el límite de 30 segundos. La exportación de archivos continúa.\n"
                     )
                     ai_prompt = (
                         "Analiza manualmente el HTML y los recursos incluidos. "
@@ -754,8 +754,8 @@ class PageModal(discord.ui.Modal):
                 except Exception:
                     log.exception("Error en el analizador local VIP PLUS.")
                     ai_report = (
-                        "ANÁLISIS LOCAL NO DISPONIBLE\\n"
-                        "Ocurrió un error en el analizador. La exportación estática continúa.\\n"
+                        "ANÁLISIS LOCAL NO DISPONIBLE\n"
+                        "Ocurrió un error en el analizador. La exportación estática continúa.\n"
                     )
                     ai_prompt = (
                         "Revisa manualmente los archivos entregados y crea una implementación "
@@ -1003,7 +1003,7 @@ def _builder_colors(raw: str):
 
 
 def _builder_sections(raw: str):
-    items = [x.strip(" -•\\t") for x in re.split(r"[,;\\n]+", raw or "") if x.strip(" -•\\t")]
+    items = [x.strip(" -•\t") for x in re.split(r"[,;\n]+", raw or "") if x.strip(" -•\\t")]
     return items[:8] or ["Sobre nosotros", "Servicios", "Contacto"]
 
 
@@ -1125,7 +1125,7 @@ document.querySelectorAll('a[href^="#"]').forEach((link) => {
   });
 });
 """
-    wants_api = vip and any(word in api_need.lower() for word in ("si", "sí", "yes", "necesito", "quiero"))
+    wants_api = vip and bool(re.match(r"^(si|sí|yes|y|true)\\b", api_need.lower()))
     api_files = {}
     if wants_api:
         api_files["api/server.js"] = """// API inicial segura para VΛLTRIX. Completa y revisa antes de publicar.
@@ -1168,13 +1168,13 @@ app.listen(port, () => console.log('API listening on ' + port));
         archive.writestr("index.html", html_page)
         archive.writestr("styles.css", css)
         archive.writestr("README.txt",
-            "VΛLTRIX PAGE CREATOR\\n"
-            f"Nombre: {name}\\nTipo: {kind}\\nObjetivo: {purpose}\\n"
-            f"Nivel: {'VIP PLUS' if vip else 'FREE'}\\n"
-            "Abre index.html en un navegador. Personaliza styles.css.\\n"
-            + ("JavaScript incluido. Revisa script.js antes de publicar.\\n" if vip else "Versión FREE: sin JavaScript generado.\\n")
-            + ("Incluye carpeta api/ con un esqueleto de API que requiere completar y probar.\\n" if api_files else "")
-            + "No se han creado claves, cuentas, servicios remotos ni secretos.\\n"
+            "VΛLTRIX PAGE CREATOR\n"
+            f"Nombre: {name}\nTipo: {kind}\nObjetivo: {purpose}\n"
+            f"Nivel: {'VIP PLUS' if vip else 'FREE'}\n"
+            "Abre index.html en un navegador. Personaliza styles.css.\n"
+            + ("JavaScript incluido. Revisa script.js antes de publicar.\n" if vip else "Versión FREE: sin JavaScript generado.\n")
+            + ("Incluye carpeta api/ con un esqueleto de API que requiere completar y probar.\n" if api_files else "")
+            + "No se han creado claves, cuentas, servicios remotos ni secretos.\n"
         )
         if vip:
             archive.writestr("script.js", js)
