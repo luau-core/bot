@@ -1348,18 +1348,18 @@ class BuilderStepTwo(discord.ui.Modal):
     def __init__(self, vip: bool, answers: dict):
         super().__init__(title="VΛLTRIX • Diseño visual", timeout=600)
         self.vip, self.answers = vip, dict(answers)
-        self.colors = discord.ui.TextInput(label="Colores (ej. #D93648 #10121A)", max_length=120, required=False, default="#D93648 #10121A")
-        self.style = discord.ui.TextInput(label="¿Cómo quieres que se vea?", placeholder="Liquid glass, glassmorphism, neon, 3D, minimalista...", max_length=300)
-        self.sections = discord.ui.TextInput(label="Secciones de tu página", placeholder="Inicio, Servicios, Galería, Contacto...", max_length=300)
-        self.cta = discord.ui.TextInput(label="Texto del botón principal", max_length=70, required=False, default="Conocer más")
-        self.cta_url = discord.ui.TextInput(label="Enlace del botón (opcional)", placeholder="https://...", max_length=300, required=False)
+        self.colors = discord.ui.Label(text="Colores (ej. #D93648 #10121A)", component=discord.ui.TextInput(max_length=120, required=False, default="#D93648 #10121A"))
+        self.style = discord.ui.Label(text="¿Cómo quieres que se vea?", component=discord.ui.TextInput(placeholder="Liquid glass, glassmorphism, neon, 3D, minimalista...", max_length=300))
+        self.sections = discord.ui.Label(text="Secciones de tu página", component=discord.ui.TextInput(placeholder="Inicio, Servicios, Galería, Contacto...", max_length=300))
+        self.cta = discord.ui.Label(text="Texto del botón principal", component=discord.ui.TextInput(max_length=70, required=False, default="Conocer más"))
+        self.cta_url = discord.ui.Label(text="Enlace del botón (opcional)", component=discord.ui.TextInput(placeholder="https://...", max_length=300, required=False))
         for item in (self.colors, self.style, self.sections, self.cta, self.cta_url):
             self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction):
-        self.answers.update({"colors": self.colors.value, "style": self.style.value,
-                             "sections": self.sections.value, "cta": self.cta.value,
-                             "cta_url": self.cta_url.value})
+        self.answers.update({"colors": self.colors.component.value, "style": self.style.component.value,
+                             "sections": self.sections.component.value, "cta": self.cta.component.value,
+                             "cta_url": self.cta_url.component.value})
         await interaction.response.send_modal(BuilderStepThree(self.vip, self.answers))
 
 
@@ -1367,18 +1367,18 @@ class BuilderStepThree(discord.ui.Modal):
     def __init__(self, vip: bool, answers: dict):
         super().__init__(title="VΛLTRIX • Funciones y detalles", timeout=600)
         self.vip, self.answers = vip, dict(answers)
-        self.features = discord.ui.TextInput(label="Qué funciones quieres", placeholder="Tarjetas, menú, galería, filtros...", max_length=900, required=False)
-        self.api_need = discord.ui.TextInput(label="¿Necesitas una API? (Sí/No)", max_length=40, required=False, default="No")
-        self.api_type = discord.ui.TextInput(label="Qué debería hacer esa API", max_length=400, required=False)
-        self.contact = discord.ui.TextInput(label="Contacto o redes (opcional)", max_length=350, required=False)
-        self.extra = discord.ui.TextInput(label="Detalles extra / instrucciones", style=discord.TextStyle.paragraph, max_length=900, required=False)
+        self.features = discord.ui.Label(text="Qué funciones quieres", component=discord.ui.TextInput(placeholder="Tarjetas, menú, galería, filtros...", max_length=900, required=False))
+        self.api_need = discord.ui.Label(text="¿Necesitas una API? (Sí/No)", component=discord.ui.TextInput(max_length=40, required=False, default="No"))
+        self.api_type = discord.ui.Label(text="Qué debería hacer esa API", component=discord.ui.TextInput(max_length=400, required=False))
+        self.contact = discord.ui.Label(text="Contacto o redes (opcional)", component=discord.ui.TextInput(max_length=350, required=False))
+        self.extra = discord.ui.Label(text="Detalles extra / instrucciones", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=900, required=False))
         for item in (self.features, self.api_need, self.api_type, self.contact, self.extra):
             self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction):
-        self.answers.update({"features": self.features.value, "api_need": self.api_need.value,
-                             "api_type": self.api_type.value, "contact": self.contact.value,
-                             "extra": self.extra.value})
+        self.answers.update({"features": self.features.component.value, "api_need": self.api_need.component.value,
+                             "api_type": self.api_type.component.value, "contact": self.contact.component.value,
+                             "extra": self.extra.component.value})
         await interaction.response.defer(thinking=True, ephemeral=False)
         try:
             zip_data, preview_data, info = await asyncio.wait_for(
@@ -1413,18 +1413,18 @@ class BuilderStepOne(discord.ui.Modal):
     def __init__(self, vip: bool):
         super().__init__(title="VΛLTRIX • Tu nueva página", timeout=600)
         self.vip = vip
-        self.name = discord.ui.TextInput(label="Cómo quieres que se llame", max_length=90)
-        self.kind = discord.ui.TextInput(label="Qué tipo de página será", placeholder="Portfolio, tienda visual, comunidad...", max_length=90)
-        self.purpose = discord.ui.TextInput(label="Cuál es el objetivo de la página", style=discord.TextStyle.paragraph, max_length=350)
-        self.description = discord.ui.TextInput(label="Qué texto principal debe mostrar", style=discord.TextStyle.paragraph, max_length=900)
-        self.language = discord.ui.TextInput(label="Idioma de la página", max_length=40, required=False, default="Español")
+        self.name = discord.ui.Label(text="Cómo quieres que se llame", component=discord.ui.TextInput(max_length=90))
+        self.kind = discord.ui.Label(text="Qué tipo de página será", component=discord.ui.TextInput(placeholder="Portfolio, tienda visual, comunidad...", max_length=90))
+        self.purpose = discord.ui.Label(text="Cuál es el objetivo de la página", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=350))
+        self.description = discord.ui.Label(text="Qué texto principal debe mostrar", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=900))
+        self.language = discord.ui.Label(text="Idioma de la página", component=discord.ui.TextInput(max_length=40, required=False, default="Español"))
         for item in (self.name, self.kind, self.purpose, self.description, self.language):
             self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction):
-        answers = {"name": self.name.value, "kind": self.kind.value,
-                   "purpose": self.purpose.value, "description": self.description.value,
-                   "language": self.language.value}
+        answers = {"name": self.name.component.value, "kind": self.kind.component.value,
+                   "purpose": self.purpose.component.value, "description": self.description.component.value,
+                   "language": self.language.component.value}
         await interaction.response.send_modal(BuilderStepTwo(self.vip, answers))
 
 
