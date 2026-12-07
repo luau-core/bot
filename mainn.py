@@ -1783,10 +1783,37 @@ class BuilderRefineView(discord.ui.View):
 
 
 async def deliver_builder_result(interaction: discord.Interaction, answers: dict, vip: bool):
+    e_work = "<a:dexload:1579024047906492426>"
+    e_done = "<a:dexdone:1579023825700524123>"
+
+    async def progress(stage: str, detail: str, percent: int, finished: bool = False):
+        bar_count = max(0, min(10, round(percent / 10)))
+        bar = "▰" * bar_count + "▱" * (10 - bar_count)
+        progress_embed = discord.Embed(
+            title="VΛLTRIX  /  WEB STUDIO",
+            description=f"**{e_done if finished else e_work} {stage}**\n{detail}\n\n{bar}  **{percent}%**",
+            color=COLOR
+        )
+        progress_embed.set_footer(text="VΛLTRIX • Preparación de tu proyecto")
+        await interaction.edit_original_response(embed=progress_embed)
+
     try:
+        await progress("Analizando tu solicitud", "Organizando secciones, estilo visual y recursos solicitados…", 12)
         zip_data, preview_data, info = await asyncio.wait_for(
             asyncio.to_thread(build_builder_project, answers, vip), timeout=45
         )
+        await progress("Generando y revisando archivos", "La estructura HTML, CSS y los recursos están preparados. Comprobando el paquete…", 72)
+        with zipfile.ZipFile(io.BytesIO(zip_data), "r") as check_zip:
+            bad_file = check_zip.testzip()
+            names = check_zip.namelist()
+            if bad_file:
+                raise ValueError(f"ZIP dañado: {bad_file}")
+            if "index.html" not in names or "styles.css" not in names:
+                raise ValueError("Faltan los archivos principales HTML/CSS.")
+        if not preview_data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("La vista previa no es un PNG válido.")
+        await progress("Preparando la entrega", f"{len(names)} archivos verificados. Preparando vista previa y descargas…", 92)
+
         embed = discord.Embed(
             title="✨ Tu página profesional está preparada",
             description=(
@@ -1798,7 +1825,7 @@ async def deliver_builder_result(interaction: discord.Interaction, answers: dict
                 + "\n**Acabado visual:** sistema editorial, capas de profundidad, tarjetas elaboradas, microinteracciones, animaciones CSS, responsive y respeto por movimiento reducido.\n"
                 + ("**VIP PLUS:** menú móvil, cambio de tema, desplazamiento suave y animaciones JavaScript.\n" if info["vip"] else "**FREE:** solo HTML + CSS; incluye animaciones CSS sin JavaScript.\n")
                 + ("**API:** se adjunta un esqueleto inicial; las rutas específicas requieren implementación y pruebas.\n" if info["api"] else "")
-                + f"\n**Archivos:** {len(zipfile.ZipFile(io.BytesIO(zip_data)).namelist())}. Elige ZIP o archivos separados después de revisar la página.\n"
+                + f"\n**Archivos:** {len(names)}. Elige ZIP o archivos separados después de revisar la página.\n"
                 + "La vista previa es ilustrativa; revisa el sitio en navegador antes de publicarlo."
             ), color=COLOR
         )
@@ -1809,14 +1836,20 @@ async def deliver_builder_result(interaction: discord.Interaction, answers: dict
                 inline=False
             )
         embed.set_image(url="attachment://preview.png")
+        await progress("Entrega lista", "Los archivos pasaron la verificación básica del ZIP y la vista previa.", 100, True)
         await interaction.followup.send(
             embed=embed, files=[discord.File(io.BytesIO(preview_data), filename="preview.png")],
             view=BuilderRefineView(answers, vip, zip_data, info)
         )
     except asyncio.TimeoutError:
+        await progress("La generación tardó demasiado", "No se completó dentro del tiempo permitido. No se entregó un ZIP incompleto.", 0)
         await interaction.followup.send("⏳ El generador tardó demasiado. Vuelve a intentarlo.", ephemeral=True)
     except Exception:
         log.exception("Error generando página desde el cuestionario")
+        try:
+            await progress("No se pudo completar la entrega", "Se detectó un error al generar o verificar los archivos. No se enviará un paquete incompleto.", 0)
+        except Exception:
+            pass
         await interaction.followup.send("❌ No pude generar el proyecto. Revisa los registros e inténtalo otra vez.", ephemeral=True)
 
 
@@ -1882,7 +1915,8 @@ class BuilderStepThree(discord.ui.Modal):
                              "api_type": self.api_type.component.value, "contact": self.contact.component.value,
                              "extra": self.extra.component.value})
         wants_photo = self.answers.get("photo_request", "").strip().lower()
-        if wants_photo and not any(word in wants_photo for word in ("no", "no quiero", "sin foto", "ninguna")):
+        no_photo = bool(re.match(r"^(?:no\b|sin\s+foto\b|ninguna\b|no\s+quiero\b)", wants_photo))
+        if wants_photo and not no_photo:
             await interaction.response.send_message(
                 "🖼️ **Fotografía del proyecto**\n"
                 "Adjunta una imagen JPG, PNG o WEBP directamente en este ticket. "
