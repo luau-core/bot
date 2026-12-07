@@ -1626,11 +1626,53 @@ class BuilderStepTwo(discord.ui.Modal):
         )
 
 
+
+class DeploymentPlatformSelect(discord.ui.Select):
+    def __init__(self, api_enabled: bool):
+        self.api_enabled = api_enabled
+        options = [
+            discord.SelectOption(label="Vercel", value="vercel", description="Frontend estático", emoji="▲"),
+            discord.SelectOption(label="Netlify", value="netlify", description="Frontend estático", emoji="🌐"),
+            discord.SelectOption(label="GitHub Pages", value="github", description="Frontend estático", emoji="🐙"),
+            discord.SelectOption(label="Railway", value="railway", description="API / servidor Node.js", emoji="🚂"),
+        ]
+        super().__init__(placeholder="¿Dónde vas a subir tu página?", min_values=1, max_values=1, options=options)
+
+    async def callback(self, interaction: discord.Interaction):
+        guides = {
+            "vercel": ("▲ VERCEL • FRONTEND", "1. Entra en https://vercel.com/ y conecta GitHub.\n2. Importa el repositorio o prepara los archivos descomprimidos.\n3. Asegúrate de que index.html quede en la raíz publicada.\n4. Para HTML/CSS puro no necesitas Build Command.\n5. Pulsa Deploy. Vercel aloja el frontend, no la API Express."),
+            "netlify": ("🌐 NETLIFY • FRONTEND", "1. Entra en https://app.netlify.com/.\n2. Descomprime el ZIP.\n3. Usa Add new site → Deploy manually y arrastra la carpeta que contiene index.html.\n4. Espera la URL .netlify.app. Netlify aloja el frontend; la API va por separado."),
+            "github": ("🐙 GITHUB PAGES • FRONTEND", "1. Crea un repositorio en https://github.com/.\n2. Sube index.html y styles.css a la raíz.\n3. Abre Settings → Pages.\n4. Selecciona Deploy from a branch, main y /(root).\n5. Guarda y espera la URL. GitHub Pages no ejecuta Node.js."),
+            "railway": ("🚂 RAILWAY • API / SERVIDOR", "1. Entra en https://railway.com/ y crea un proyecto desde GitHub.\n2. Configura Root Directory como api/.\n3. Start Command: npm start.\n4. Genera un dominio en Settings → Networking.\n5. Prueba /api/health y /api/info. No subas .env.")
+        }
+        title, body = guides[self.values[0]]
+        if self.values[0] == "railway" and not self.api_enabled:
+            body += "\n\nEste proyecto no contiene API; Railway no es necesario para HTML/CSS."
+        elif self.values[0] != "railway" and self.api_enabled:
+            body += "\n\nTu ZIP contiene api/: publícala por separado en Railway u otro hosting Node.js."
+        await interaction.response.send_message(embed=discord.Embed(title=title, description=body, color=COLOR), ephemeral=True)
+
+
+class DeploymentPlatformView(discord.ui.View):
+    def __init__(self, api_enabled: bool):
+        super().__init__(timeout=300)
+        self.add_item(DeploymentPlatformSelect(api_enabled))
+
+
+class DeploymentHelpButton(discord.ui.Button):
+    def __init__(self, api_enabled: bool):
+        super().__init__(label="¿Dónde vas a subirla?", emoji="🚀", style=discord.ButtonStyle.primary, row=2)
+        self.api_enabled = api_enabled
+
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.send_message("🚀 **ELIGE TU PLATAFORMA**\nSelecciona dónde publicar tu proyecto.", view=DeploymentPlatformView(self.api_enabled), ephemeral=True)
+
 class BuilderDownloadView(discord.ui.View):
-    def __init__(self, zip_data: bytes, project_name: str):
+    def __init__(self, zip_data: bytes, project_name: str, api_enabled: bool = False):
         super().__init__(timeout=900)
         self.zip_data = zip_data
         self.project_name = safe_name(project_name)
+        self.add_item(DeploymentHelpButton(api_enabled))
 
     @discord.ui.button(label="Descargar ZIP", emoji="📦", style=discord.ButtonStyle.success)
     async def download_zip(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -1694,7 +1736,7 @@ class BuilderRefineView(discord.ui.View):
             await interaction.followup.send(
                 embed=embed,
                 files=[discord.File(io.BytesIO(refined_preview), filename="preview-refinada.png")],
-                view=BuilderDownloadView(refined_zip, refined_info["name"]), ephemeral=True
+                view=BuilderDownloadView(refined_zip, refined_info["name"], bool(self.answers.get("api_need", "").strip().lower().startswith(("si", "sí", "yes")))), ephemeral=True
             )
         except Exception:
             log.exception("Error en la segunda pasada de acabado")
@@ -1707,7 +1749,7 @@ class BuilderRefineView(discord.ui.View):
     async def refine_no(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_message(
             "Perfecto. No haré cambios adicionales. Elige cómo quieres recibir tu página:",
-            view=BuilderDownloadView(self.zip_data, self.info["name"]), ephemeral=True
+            view=BuilderDownloadView(self.zip_data, self.info["name"], bool(self.answers.get("api_need", "").strip().lower().startswith(("si", "sí", "yes")))), ephemeral=True
         )
 
 
