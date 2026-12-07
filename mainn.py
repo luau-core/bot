@@ -1475,6 +1475,22 @@ app.listen(port, () => console.log('API listening on ' + port));
         _safe_preview_text(draw, (x+20, card_y+22), f"0{i+1}", font_small, primary)
         _safe_preview_text(draw, (x+20, card_y+60), label[:22], font_heading, ink)
         _safe_preview_text(draw, (x+20, card_y+105), "Contenido de seccion", font_small, muted)
+    if photo_data:
+        try:
+            from PIL import ImageOps
+            uploaded = Image.open(io.BytesIO(photo_data)).convert("RGB")
+            uploaded = ImageOps.fit(uploaded, (365, 250), method=Image.Resampling.LANCZOS)
+            photo_mask = Image.new("L", (365, 250), 0)
+            ImageDraw.Draw(photo_mask).rounded_rectangle((0, 0, 364, 249), radius=24, fill=255)
+            image.paste(uploaded, (width - 88 - 365, 175), photo_mask)
+            draw.rounded_rectangle((width - 88 - 365, 175, width - 88, 425), radius=24, outline=primary, width=3)
+        except Exception:
+            log.exception("No se pudo incluir la foto en la vista previa")
+    else:
+        draw.rounded_rectangle((width - 88 - 365, 175, width - 88, 425), radius=24, fill=surface, outline=primary, width=2)
+        draw.ellipse((width - 280, 205, width - 100, 385), outline=primary, width=3)
+        draw.ellipse((width - 245, 240, width - 135, 350), fill=primary)
+        _safe_preview_text(draw, (width - 335, 385), "VISUAL FEATURE", font_small, muted)
     _safe_preview_text(draw, (88, 790), "DISENO RESPONSIVE · " + ("VIP PLUS" if vip else "FREE"), font_small, muted)
     preview = io.BytesIO()
     image.save(preview, format="PNG", optimize=True)
