@@ -1598,6 +1598,7 @@ async def pnl(interaction: discord.Interaction):
             "2 • Separados: adjuntos individuales.\n\n"
             "🔒 **ACCESO DEL SERVIDOR**\n"
             "Debes pertenecer a **V A L T R I X 🎀** para utilizar el servicio.\n\n"
+            "✨ **CREA TU PROPIA PÁGINA:** cuestionario guiado, ZIP y vista previa PNG.\n\n"
             "Los formularios, scripts ejecutables y funciones de captura de datos se excluyen por seguridad.\n\n"
             "━━━━━━━━━━━━━━━━━━\nPowered by VΛLTRIX"
         ),
