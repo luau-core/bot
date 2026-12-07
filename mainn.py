@@ -1537,9 +1537,13 @@ class BuilderDownloadView(discord.ui.View):
                     for name in archive.namelist() if not name.endswith("/")
                 ]
             await interaction.response.send_message(
-                f"📁 Proyecto separado en **{len(files)} archivos**. Descarga todos los adjuntos.",
-                files=files, ephemeral=True
+                f"📁 Proyecto separado en **{len(files)} archivos**. Se enviarán en grupos para respetar el límite de Discord.",
+                files=files[:10], ephemeral=True
             )
+            for offset in range(10, len(files), 10):
+                await interaction.followup.send(
+                    files=files[offset:offset + 10], ephemeral=True
+                )
         except Exception:
             log.exception("No se pudieron preparar los archivos separados")
             await interaction.response.send_message(
@@ -1601,7 +1605,7 @@ class BuilderStepThree(discord.ui.Modal):
         self.vip, self.answers = vip, dict(answers)
         self.features = discord.ui.Label(text="Funciones de la página", description="Di qué hará cada botón, menú, galería o buscador. Ej.: abrir, filtrar o mostrar.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, placeholder="Describe el comportamiento paso a paso; si no sabes, explica tu idea.", max_length=4000, required=False))
         self.api_need = discord.ui.Label(text="¿Necesita una API?", description=("VIP PLUS: responde Sí si requiere datos, cuentas, base de datos o servicios externos." if vip else "FREE incluye solo HTML y CSS; no necesita API."), component=discord.ui.TextInput(max_length=40, required=False, default="No"))
-        self.api_type = discord.ui.Label(text="Qué debe hacer la API", description=("VIP PLUS: detalla datos, entradas, respuestas, permisos y conexiones." if vip else "Campo exclusivo VIP PLUS; FREE no genera API."), component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=2000, required=False, placeholder="Ej.: consultar estadísticas públicas y guardar preferencias...", disabled=not vip))
+        self.api_type = discord.ui.Label(text="Qué debe hacer la API", description=("VIP PLUS: detalla datos, entradas, respuestas, permisos y conexiones." if vip else "Campo exclusivo VIP PLUS; FREE no genera API."), component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=2000, required=False, placeholder="Ej.: consultar estadísticas públicas y guardar preferencias..."))
         self.contact = discord.ui.Label(text="Contacto y redes", description="Pega solo datos públicos que quieras mostrar: Discord, correo o redes.", component=discord.ui.TextInput(max_length=1000, required=False))
         self.extra = discord.ui.Label(text="Otros detalles", description="Añade ejemplos, referencias o requisitos que falten. Es opcional.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=4000, required=False))
         for item in (self.features, self.api_need, self.api_type, self.contact, self.extra):
