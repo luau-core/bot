@@ -997,8 +997,21 @@ def _builder_font(size: int, bold: bool = False):
 
 def _builder_colors(raw: str):
     found = re.findall(r"#[0-9a-fA-F]{6}", raw or "")
-    primary = found[0] if found else "#D93648"
-    secondary = found[1] if len(found) > 1 else "#171923"
+    if found:
+        return found[0], found[1] if len(found) > 1 else "#171923"
+    description = (raw or "").lower()
+    palettes = [
+        (("rojo", "red", "carmes", "escarlata"), "#E53950"),
+        (("azul", "blue", "celeste"), "#3987F5"),
+        (("morado", "purpura", "púrpura", "violeta", "purple"), "#9257E8"),
+        (("verde", "green", "esmeralda"), "#20B981"),
+        (("dorado", "oro", "gold", "amarillo"), "#D6A83E"),
+        (("rosa", "rosado", "pink"), "#E879B5"),
+        (("cyan", "cian", "turquesa"), "#22C7D6"),
+        (("naranja", "orange"), "#F28A38"),
+    ]
+    primary = next((color for words, color in palettes if any(word in description for word in words)), "#D93648")
+    secondary = "#F4F6FA" if any(word in description for word in ("claro", "blanco", "light")) and not any(word in description for word in ("oscuro", "dark", "negro")) else "#171923"
     return primary, secondary
 
 
@@ -1179,6 +1192,12 @@ h1{{font-size:clamp(2.6rem,7vw,5.7rem);line-height:1.03;letter-spacing:-.065em;m
 footer{{text-align:center;padding:25px;color:var(--muted);font-size:.82rem}}
 a:focus-visible{{outline:3px solid var(--primary);outline-offset:4px}}
 @media(max-width:760px){{.topbar{{align-items:flex-start;flex-direction:column}}nav{{gap:12px}}.section-grid{{grid-template-columns:1fr}}.contact-panel{{align-items:flex-start;flex-direction:column}}main{{padding-top:18px}}}}
+"""
+    if any(word in visual_request for word in ("particula", "partícula", "particle", "estrellas", "stars", "polvo brillante")):
+        css += """
+/* Fondo con particulas decorativas */
+body { background-image: radial-gradient(circle at 12% 22%, color-mix(in srgb,var(--primary) 70%,transparent) 0 1px, transparent 2px), radial-gradient(circle at 78% 34%, color-mix(in srgb,var(--primary) 55%,transparent) 0 1px, transparent 2px), radial-gradient(circle at 42% 78%, color-mix(in srgb,var(--primary) 48%,transparent) 0 1px, transparent 2px), radial-gradient(circle at 90% 82%, color-mix(in srgb,var(--primary) 62%,transparent) 0 1px, transparent 2px); background-size: 180px 180px, 230px 230px, 270px 270px, 310px 310px; }
+.hero { box-shadow: 0 0 55px color-mix(in srgb,var(--primary) 14%,transparent); }
 """
     if glass:
         css += """
@@ -1361,29 +1380,35 @@ class BuilderStepThreeView(discord.ui.View):
 
     @discord.ui.button(label="CONTINUAR • FUNCIONES Y DETALLES", emoji="⚙️", style=discord.ButtonStyle.primary)
     async def continue_step(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message(
-            "✅ **Parte 2 guardada.** Pulsa el botón para continuar con las funciones, API y detalles extra.",
-            view=BuilderStepThreeView(self.vip, self.answers), ephemeral=True
-        )
+        await interaction.response.send_modal(BuilderStepThree(self.vip, self.answers))
 
 
 class BuilderStepTwo(discord.ui.Modal):
     def __init__(self, vip: bool, answers: dict):
         super().__init__(title="VΛLTRIX • Diseño visual", timeout=600)
         self.vip, self.answers = vip, dict(answers)
-        self.colors = discord.ui.Label(text="Colores (ej. #D93648 #10121A)", component=discord.ui.TextInput(max_length=120, required=False, default="#D93648 #10121A"))
-        self.style = discord.ui.Label(text="¿Cómo quieres que se vea?", component=discord.ui.TextInput(placeholder="Liquid glass, glassmorphism, neon, 3D, minimalista...", max_length=300))
+        self.style = discord.ui.Label(
+            text="Describe el diseño completo (colores, fondo, efectos y animaciones)",
+            component=discord.ui.TextInput(
+                style=discord.TextStyle.paragraph,
+                placeholder="Ej.: Dark negro con detalles rojos, partículas flotando, luces suaves, Liquid Glass, botones brillantes y animaciones...",
+                max_length=900
+            )
+        )
         self.sections = discord.ui.Label(text="Secciones de tu página", component=discord.ui.TextInput(placeholder="Inicio, Servicios, Galería, Contacto...", max_length=300))
         self.cta = discord.ui.Label(text="Texto del botón principal", component=discord.ui.TextInput(max_length=70, required=False, default="Conocer más"))
         self.cta_url = discord.ui.Label(text="Enlace del botón (opcional)", component=discord.ui.TextInput(placeholder="https://...", max_length=300, required=False))
-        for item in (self.colors, self.style, self.sections, self.cta, self.cta_url):
+        for item in (self.style, self.sections, self.cta, self.cta_url):
             self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction):
-        self.answers.update({"colors": self.colors.component.value, "style": self.style.component.value,
+        self.answers.update({"style": self.style.component.value,
                              "sections": self.sections.component.value, "cta": self.cta.component.value,
                              "cta_url": self.cta_url.component.value})
-        await interaction.response.send_modal(BuilderStepThree(self.vip, self.answers))
+        await interaction.response.send_message(
+            "✅ **Parte 2 guardada.** Pulsa el botón para continuar con funciones, API y detalles extra.",
+            view=BuilderStepThreeView(self.vip, self.answers), ephemeral=True
+        )
 
 
 class BuilderStepThree(discord.ui.Modal):
