@@ -1282,7 +1282,7 @@ app.listen(port, () => console.log('API listening on ' + port));
         archive.writestr("styles.css", css)
         archive.writestr("ENGINEERING-REVIEW.txt", build_engineering_review(answers, vip))
         if vip:
-            archive.writestr("VIP-ADVANCED-SPEC.txt", "VIP PLUS STUDIO\\n" + "Estilo solicitado: " + style_hint + "\\n" + "Funciones solicitadas: " + features + "\\n" + "Detalles extra: " + extra + "\\n\\nIncluye controles de menú móvil, cambio de tema y animaciones de entrada. Las funciones específicas adicionales deben implementarse y probarse según el proyecto.\\n")
+            archive.writestr("VIP-ADVANCED-SPEC.txt", "VIP PLUS STUDIO\n" + "Estilo solicitado: " + style_hint + "\n" + "Funciones solicitadas: " + features + "\n" + "Detalles extra: " + extra + "\n\nIncluye controles de menú móvil, cambio de tema y animaciones de entrada. Las funciones específicas adicionales deben implementarse y probarse según el proyecto.\n")
         archive.writestr("README.txt",
             "VΛLTRIX PAGE CREATOR\n"
             f"Nombre: {name}\nTipo: {kind}\nObjetivo: {purpose}\n"
