@@ -1101,20 +1101,20 @@ def build_engineering_review(answers: dict, vip: bool) -> str:
 def build_builder_project(answers: dict, vip: bool):
     """Crea una web estática original y una vista previa PNG. No ejecuta código generado."""
     name = (answers.get("name") or "Mi página").strip()[:90]
-    purpose = (answers.get("purpose") or "Presentar un proyecto").strip()[:350]
+    purpose = (answers.get("purpose") or "Presentar un proyecto").strip()[:4000]
     kind = (answers.get("kind") or "Página informativa").strip()[:90]
-    description = (answers.get("description") or purpose).strip()[:900]
+    description = (answers.get("description") or purpose).strip()[:4000]
     language = (answers.get("language") or "Español").strip()[:40]
     primary, secondary = _builder_colors(answers.get("colors", ""))
-    style_hint = (answers.get("style") or "Moderno y limpio").strip()[:300]
+    style_hint = (answers.get("style") or "Moderno y limpio").strip()[:4000]
     section_names = _builder_sections(answers.get("sections", ""))
     cta = (answers.get("cta") or "Conocer más").strip()[:70]
     cta_url = _builder_safe_link(answers.get("cta_url", ""))
-    features = (answers.get("features") or "Diseño adaptable y navegación sencilla").strip()[:900]
+    features = (answers.get("features") or "Diseño adaptable y navegación sencilla").strip()[:4000]
     api_need = (answers.get("api_need") or "No").strip()[:40]
-    api_type = (answers.get("api_type") or "").strip()[:400]
-    contact = (answers.get("contact") or "").strip()[:350]
-    extra = (answers.get("extra") or "").strip()[:900]
+    api_type = (answers.get("api_type") or "").strip()[:2000]
+    contact = (answers.get("contact") or "").strip()[:1000]
+    extra = (answers.get("extra") or "").strip()[:4000]
 
     visual_request = (style_hint + " " + (answers.get("extra") or "")).lower()
     glass = any(word in visual_request for word in ("liquid glass", "glassmorphism", "glass", "cristal", "vidrio"))
@@ -1388,16 +1388,29 @@ class BuilderStepTwo(discord.ui.Modal):
         super().__init__(title="VΛLTRIX • Diseño visual", timeout=600)
         self.vip, self.answers = vip, dict(answers)
         self.style = discord.ui.Label(
-            text="Describe el diseño completo (colores, fondo, efectos y animaciones)",
+            text="Estilo visual",
+            description="Describe colores, fondo, luces, partículas, efectos, bordes, botones, tipografía y animaciones. No necesitas códigos HEX.",
             component=discord.ui.TextInput(
                 style=discord.TextStyle.paragraph,
-                placeholder="Ej.: Dark negro con detalles rojos, partículas flotando, luces suaves, Liquid Glass, botones brillantes y animaciones...",
-                max_length=900
+                placeholder="Ej.: oscuro negro y rojo, partículas flotantes, luces, Liquid Glass, botones brillantes...",
+                max_length=4000
             )
         )
-        self.sections = discord.ui.Label(text="Secciones de tu página", component=discord.ui.TextInput(placeholder="Inicio, Servicios, Galería, Contacto...", max_length=300))
-        self.cta = discord.ui.Label(text="Texto del botón principal", component=discord.ui.TextInput(max_length=70, required=False, default="Conocer más"))
-        self.cta_url = discord.ui.Label(text="Enlace del botón (opcional)", component=discord.ui.TextInput(placeholder="https://...", max_length=300, required=False))
+        self.sections = discord.ui.Label(
+            text="Secciones y contenido",
+            description="Escribe los nombres separados por comas. Ej.: Inicio, Galería, Comunidad, Normas, Contacto.",
+            component=discord.ui.TextInput(placeholder="Inicio, Galería, Comunidad, Normas...", max_length=1000)
+        )
+        self.cta = discord.ui.Label(
+            text="Texto del botón principal",
+            description="Qué dirá el botón más importante. Déjalo vacío si quieres que el creador elija.",
+            component=discord.ui.TextInput(max_length=100, required=False, default="Conocer más")
+        )
+        self.cta_url = discord.ui.Label(
+            text="Enlace del botón",
+            description="Destino al pulsarlo. Usa un enlace público https://; opcional.",
+            component=discord.ui.TextInput(placeholder="https://discord.gg/...", max_length=500, required=False)
+        )
         for item in (self.style, self.sections, self.cta, self.cta_url):
             self.add_item(item)
 
@@ -1415,11 +1428,11 @@ class BuilderStepThree(discord.ui.Modal):
     def __init__(self, vip: bool, answers: dict):
         super().__init__(title="VΛLTRIX • Funciones y detalles", timeout=600)
         self.vip, self.answers = vip, dict(answers)
-        self.features = discord.ui.Label(text="Qué funciones quieres", component=discord.ui.TextInput(placeholder="Tarjetas, menú, galería, filtros...", max_length=900, required=False))
-        self.api_need = discord.ui.Label(text="¿Necesitas una API? (Sí/No)", component=discord.ui.TextInput(max_length=40, required=False, default="No"))
-        self.api_type = discord.ui.Label(text="Qué debería hacer esa API", component=discord.ui.TextInput(max_length=400, required=False))
-        self.contact = discord.ui.Label(text="Contacto o redes (opcional)", component=discord.ui.TextInput(max_length=350, required=False))
-        self.extra = discord.ui.Label(text="Detalles extra / instrucciones", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=900, required=False))
+        self.features = discord.ui.Label(text="Funciones de la página", description="Qué debe pasar al tocar botones o abrir menús. Ej.: galería, buscador, pestañas, filtros, reproductor visual.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, placeholder="Describe lo que debe hacer. Puedes escribir una lista o una frase.", max_length=4000, required=False))
+        self.api_need = discord.ui.Label(text="¿Necesita una API?", description="Una API conecta la página con un servidor o datos. Responde Sí o No.", component=discord.ui.TextInput(max_length=40, required=False, default="No"))
+        self.api_type = discord.ui.Label(text="Qué debe hacer la API", description="Solo VIP PLUS. Explica qué datos recibe, qué devuelve y para qué sirve.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=2000, required=False, placeholder="Ej.: consultar estadísticas públicas de mi proyecto."))
+        self.contact = discord.ui.Label(text="Contacto y redes", description="Correo, Discord o redes que quieras mostrar públicamente. No pongas claves.", component=discord.ui.TextInput(max_length=1000, required=False))
+        self.extra = discord.ui.Label(text="Otros detalles", description="Cualquier referencia o requisito que no hayas mencionado. Puedes dejarlo vacío.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=4000, required=False))
         for item in (self.features, self.api_need, self.api_type, self.contact, self.extra):
             self.add_item(item)
 
@@ -1461,11 +1474,11 @@ class BuilderStepOne(discord.ui.Modal):
     def __init__(self, vip: bool):
         super().__init__(title="VΛLTRIX • Tu nueva página", timeout=600)
         self.vip = vip
-        self.name = discord.ui.Label(text="Cómo quieres que se llame", component=discord.ui.TextInput(max_length=90))
-        self.kind = discord.ui.Label(text="Qué tipo de página será", component=discord.ui.TextInput(placeholder="Portfolio, tienda visual, comunidad...", max_length=90))
-        self.purpose = discord.ui.Label(text="Cuál es el objetivo de la página", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=350))
-        self.description = discord.ui.Label(text="Qué texto principal debe mostrar", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=900))
-        self.language = discord.ui.Label(text="Idioma de la página", component=discord.ui.TextInput(max_length=40, required=False, default="Español"))
+        self.name = discord.ui.Label(text="Nombre de la página", description="El título que aparecerá arriba y en la pestaña del navegador.", component=discord.ui.TextInput(max_length=90, placeholder="Ej.: VΛLTRIX Community"))
+        self.kind = discord.ui.Label(text="Tipo de página", description="Ej.: comunidad, portfolio, tienda, presentación o landing page.", component=discord.ui.TextInput(placeholder="Comunidad gaming, portfolio...", max_length=90))
+        self.purpose = discord.ui.Label(text="Objetivo de la página", description="¿Qué quieres conseguir y qué debe entender quien la visite?", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=4000, placeholder="Puedes escribir poco o mucho. Ej.: presentar mi servidor y conseguir miembros."))
+        self.description = discord.ui.Label(text="Texto principal", description="Frase, presentación o información que debe leer primero el visitante.", component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=4000, placeholder="Pega tu texto o escribe una idea; el diseño se adapta."))
+        self.language = discord.ui.Label(text="Idioma", description="Idioma de los textos de la página.", component=discord.ui.TextInput(max_length=50, required=False, default="Español"))
         for item in (self.name, self.kind, self.purpose, self.description, self.language):
             self.add_item(item)
 
