@@ -7,6 +7,8 @@ import zipfile
 import logging
 import asyncio
 import sqlite3
+import textwrap
+from PIL import Image, ImageDraw, ImageFont
 
 import discord
 from discord.ext import commands
@@ -974,6 +976,396 @@ async def create_ticket(interaction: discord.Interaction, vip: bool = False):
         )
 
 
+
+# ── VΛLTRIX PAGE CREATOR: generador local sin API de pago ──
+
+def _builder_font(size: int, bold: bool = False):
+    paths = (
+        ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+         "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf"]
+        if bold else
+        ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+         "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"]
+    )
+    for path in paths:
+        try:
+            return ImageFont.truetype(path, size=size)
+        except OSError:
+            pass
+    return ImageFont.load_default()
+
+
+def _builder_colors(raw: str):
+    found = re.findall(r"#[0-9a-fA-F]{6}", raw or "")
+    primary = found[0] if found else "#D93648"
+    secondary = found[1] if len(found) > 1 else "#171923"
+    return primary, secondary
+
+
+def _builder_sections(raw: str):
+    items = [x.strip(" -•\\t") for x in re.split(r"[,;\\n]+", raw or "") if x.strip(" -•\\t")]
+    return items[:8] or ["Sobre nosotros", "Servicios", "Contacto"]
+
+
+def _builder_safe_link(raw: str):
+    value = (raw or "").strip()
+    if value.startswith(("https://", "http://", "mailto:")):
+        return html.escape(value, quote=True)
+    return "#contacto"
+
+
+def build_builder_project(answers: dict, vip: bool):
+    """Crea una web estática original y una vista previa PNG. No ejecuta código generado."""
+    name = (answers.get("name") or "Mi página").strip()[:90]
+    purpose = (answers.get("purpose") or "Presentar un proyecto").strip()[:350]
+    kind = (answers.get("kind") or "Página informativa").strip()[:90]
+    description = (answers.get("description") or purpose).strip()[:900]
+    language = (answers.get("language") or "Español").strip()[:40]
+    primary, secondary = _builder_colors(answers.get("colors", ""))
+    style_hint = (answers.get("style") or "Moderno y limpio").strip()[:180]
+    section_names = _builder_sections(answers.get("sections", ""))
+    cta = (answers.get("cta") or "Conocer más").strip()[:70]
+    cta_url = _builder_safe_link(answers.get("cta_url", ""))
+    features = (answers.get("features") or "Diseño adaptable y navegación sencilla").strip()[:900]
+    api_need = (answers.get("api_need") or "No").strip()[:40]
+    api_type = (answers.get("api_type") or "").strip()[:400]
+    contact = (answers.get("contact") or "").strip()[:350]
+    extra = (answers.get("extra") or "").strip()[:900]
+
+    dark = any(word in (style_hint + " " + secondary).lower()
+               for word in ("oscuro", "dark", "negro", "gaming", "neon"))
+    bg = "#10121A" if dark else "#F4F6FA"
+    surface = "#191D29" if dark else "#FFFFFF"
+    ink = "#F7F8FC" if dark else "#202433"
+    muted = "#B7BDCC" if dark else "#626B7B"
+    safe_name = html.escape(name)
+    safe_purpose = html.escape(purpose)
+    safe_description = html.escape(description)
+    safe_kind = html.escape(kind)
+    safe_cta = html.escape(cta)
+    safe_contact = html.escape(contact)
+    safe_features = html.escape(features)
+    safe_extra = html.escape(extra)
+    safe_sections = [html.escape(x[:90]) for x in section_names]
+    nav = "".join(f'<a href="#section-{i+1}">{label}</a>' for i, label in enumerate(safe_sections))
+    cards = "".join(
+        f'<article class="card" id="section-{i+1}"><span class="number">0{i+1}</span>'
+        f'<h2>{label}</h2><p>{safe_description if i == 0 else safe_features if i == 1 else safe_extra or safe_purpose}</p></article>'
+        for i, label in enumerate(safe_sections)
+    )
+    contact_section = f'<p class="contact">{safe_contact}</p>' if contact else '<p class="contact">Añade aquí tus datos de contacto.</p>'
+    html_page = f"""<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="{html.escape(description[:155], quote=True)}">
+<title>{safe_name}</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar"><a class="brand" href="#inicio">{safe_name}</a><nav>{nav}</nav></header>
+<main>
+<section class="hero" id="inicio">
+<span class="eyebrow">{safe_kind}</span>
+<h1>{safe_name}</h1>
+<p class="lead">{safe_description}</p>
+<a class="cta" href="{cta_url}">{safe_cta} <span aria-hidden="true">↗</span></a>
+</section>
+<section class="section-grid" aria-label="Contenido principal">{cards}</section>
+<section class="contact-panel" id="contacto"><div><span class="eyebrow">HABLEMOS</span><h2>¿Lo hacemos realidad?</h2>{contact_section}</div><a class="cta" href="{cta_url}">{safe_cta}</a></section>
+</main>
+<footer>Creado con VΛLTRIX HTML · {html.escape(language)}</footer>
+{"<script src='script.js' defer></script>" if vip else ""}
+</body></html>"""
+
+    css = f"""/* VΛLTRIX HTML · Hoja de estilos */
+:root{{--primary:{primary};--bg:{bg};--surface:{surface};--ink:{ink};--muted:{muted};--secondary:{secondary};--radius:22px}}
+*{{box-sizing:border-box}}
+html{{scroll-behavior:smooth}}
+body{{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.65}}
+a{{color:inherit;text-decoration:none}}
+.topbar{{max-width:1180px;margin:auto;padding:22px 5%;display:flex;justify-content:space-between;align-items:center;gap:20px}}
+.brand{{font-weight:850;letter-spacing:-.04em;font-size:1.15rem}}
+nav{{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:.9rem}}
+nav a:hover{{color:var(--primary)}}
+main{{max-width:1180px;margin:auto;padding:36px 5% 80px}}
+.hero{{padding:clamp(45px,9vw,110px) clamp(24px,7vw,90px);border-radius:32px;background:linear-gradient(135deg,var(--surface),color-mix(in srgb,var(--primary) 12%,var(--surface)));border:1px solid color-mix(in srgb,var(--primary) 28%,transparent)}}
+.eyebrow{{color:var(--primary);font-size:.76rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase}}
+h1{{font-size:clamp(2.6rem,7vw,5.7rem);line-height:1.03;letter-spacing:-.065em;max-width:850px;margin:16px 0}}
+.lead{{font-size:clamp(1rem,2vw,1.22rem);color:var(--muted);max-width:700px;margin:0 0 30px}}
+.cta{{display:inline-flex;gap:16px;align-items:center;background:var(--primary);color:#fff;padding:13px 21px;border-radius:999px;font-weight:800;box-shadow:0 12px 30px color-mix(in srgb,var(--primary) 25%,transparent)}}
+.section-grid{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:24px 0}}
+.card{{background:var(--surface);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);border-radius:var(--radius);padding:28px;min-height:210px}}
+.number{{font-size:.78rem;color:var(--primary);font-weight:850}}
+.card h2{{font-size:1.3rem;letter-spacing:-.03em;margin:18px 0 8px}}
+.card p,.contact{{color:var(--muted);overflow-wrap:anywhere}}
+.contact-panel{{display:flex;justify-content:space-between;align-items:center;gap:25px;padding:34px;margin-top:28px;background:var(--surface);border-radius:var(--radius)}}
+.contact-panel h2{{font-size:clamp(1.5rem,3vw,2.4rem);margin:8px 0}}
+footer{{text-align:center;padding:25px;color:var(--muted);font-size:.82rem}}
+a:focus-visible{{outline:3px solid var(--primary);outline-offset:4px}}
+@media(max-width:760px){{.topbar{{align-items:flex-start;flex-direction:column}}nav{{gap:12px}}.section-grid{{grid-template-columns:1fr}}.contact-panel{{align-items:flex-start;flex-direction:column}}main{{padding-top:18px}}}}
+"""
+    js = """// Interacciones locales no sensibles, solo VIP PLUS.
+document.querySelectorAll('a[href^="#"]').forEach((link) => {
+  link.addEventListener('click', (event) => {
+    const target = document.querySelector(link.getAttribute('href'));
+    if (target) {
+      event.preventDefault();
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+});
+"""
+    wants_api = vip and any(word in api_need.lower() for word in ("si", "sí", "yes", "necesito", "quiero"))
+    api_files = {}
+    if wants_api:
+        api_files["api/server.js"] = """// API inicial segura para VΛLTRIX. Completa y revisa antes de publicar.
+const express = require('express');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const app = express();
+app.use(helmet());
+app.use(express.json({ limit: '20kb' }));
+app.use(rateLimit({ windowMs: 60 * 1000, limit: 60 }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'valtrix-api' }));
+app.get('/api/info', (_req, res) => res.json({ name: process.env.APP_NAME || 'VΛLTRIX project' }));
+// Rutas específicas: implementa aquí únicamente la lógica autorizada y validada.
+app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
+const port = Number(process.env.PORT || 3000);
+app.listen(port, () => console.log('API listening on ' + port));
+"""
+        api_files["api/package.json"] = """{
+  "name": "valtrix-generated-api",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "express-rate-limit": "^7.5.0"
+  }
+}
+"""
+        api_files["api/.env.example"] = "PORT=3000\\nAPP_NAME=VΛLTRIX project\\n"
+        api_files["api/API-NOTES.txt"] = (
+            "Solicitud descrita por el usuario:\\n" + api_type + "\\n\\n"
+            "Se entrega una base de API con health/info, límites de petición y cabeceras seguras. "
+            "No contiene claves reales, autenticación, base de datos ni endpoints privados. "
+            "Completa y prueba las rutas antes de desplegar. Nunca subas .env al repositorio.\\n"
+        )
+
+    zip_buffer = io.BytesIO()
+    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("index.html", html_page)
+        archive.writestr("styles.css", css)
+        archive.writestr("README.txt",
+            "VΛLTRIX PAGE CREATOR\\n"
+            f"Nombre: {name}\\nTipo: {kind}\\nObjetivo: {purpose}\\n"
+            f"Nivel: {'VIP PLUS' if vip else 'FREE'}\\n"
+            "Abre index.html en un navegador. Personaliza styles.css.\\n"
+            + ("JavaScript incluido. Revisa script.js antes de publicar.\\n" if vip else "Versión FREE: sin JavaScript generado.\\n")
+            + ("Incluye carpeta api/ con un esqueleto de API que requiere completar y probar.\\n" if api_files else "")
+            + "No se han creado claves, cuentas, servicios remotos ni secretos.\\n"
+        )
+        if vip:
+            archive.writestr("script.js", js)
+        for path, content in api_files.items():
+            archive.writestr(path, content)
+
+    width, height = 1200, 850
+    image = Image.new("RGB", (width, height), bg)
+    draw = ImageDraw.Draw(image)
+    font_small = _builder_font(17)
+    font_body = _builder_font(22)
+    font_title = _builder_font(58, True)
+    font_heading = _builder_font(28, True)
+    font_brand = _builder_font(23, True)
+    draw.rounded_rectangle((38, 28, width-38, height-28), radius=24, fill=surface, outline=primary, width=2)
+    draw.rounded_rectangle((38, 28, width-38, 88), radius=24, fill="#252938" if dark else "#E9ECF3")
+    draw.ellipse((62, 51, 78, 67), fill="#F26B6B")
+    draw.ellipse((88, 51, 104, 67), fill="#F0C35B")
+    draw.ellipse((114, 51, 130, 67), fill="#58BD83")
+    draw.rounded_rectangle((205, 43, 995, 73), radius=12, fill=bg)
+    draw.text((225, 48), "vista previa · VΛLTRIX HTML", font=font_small, fill=muted)
+    draw.text((88, 125), name[:54], font=font_brand, fill=ink)
+    draw.text((88, 205), kind[:65], font=font_small, fill=primary)
+    title_lines = textwrap.wrap(name, width=27)[:2]
+    y = 245
+    for line in title_lines:
+        draw.text((88, y), line, font=font_title, fill=ink)
+        y += 72
+    desc_lines = textwrap.wrap(description, width=78)[:3]
+    y += 8
+    for line in desc_lines:
+        draw.text((92, y), line, font=font_body, fill=muted)
+        y += 34
+    draw.rounded_rectangle((88, y+24, 335, y+82), radius=25, fill=primary)
+    draw.text((112, y+40), cta[:22], font=font_small, fill="#FFFFFF")
+    card_y = min(y+125, 600)
+    gap = 18
+    card_w = (width - 2*88 - 2*gap) // 3
+    for i, label in enumerate(section_names[:3]):
+        x = 88 + i*(card_w+gap)
+        draw.rounded_rectangle((x, card_y, x+card_w, card_y+150), radius=18,
+                               fill=bg, outline="#41495B" if dark else "#DCE1EA", width=2)
+        draw.text((x+20, card_y+22), f"0{i+1}", font=font_small, fill=primary)
+        draw.text((x+20, card_y+60), label[:22], font=font_heading, fill=ink)
+        draw.text((x+20, card_y+105), "Contenido de sección", font=font_small, fill=muted)
+    draw.text((88, 790), "DISEÑO RESPONSIVE · " + ("VIP PLUS" if vip else "FREE"), font=font_small, fill=muted)
+    preview = io.BytesIO()
+    image.save(preview, format="PNG", optimize=True)
+    return zip_buffer.getvalue(), preview.getvalue(), {
+        "name": name, "vip": vip, "api": bool(api_files), "sections": len(section_names)
+    }
+
+
+class BuilderStepTwo(discord.ui.Modal):
+    def __init__(self, vip: bool, answers: dict):
+        super().__init__(title="VΛLTRIX • Diseño visual", timeout=600)
+        self.vip, self.answers = vip, dict(answers)
+        self.colors = discord.ui.TextInput(label="Colores (ej. #D93648 #10121A)", max_length=120, required=False, default="#D93648 #10121A")
+        self.style = discord.ui.TextInput(label="Estilo visual", placeholder="Minimalista, gaming, elegante, oscuro...", max_length=180)
+        self.sections = discord.ui.TextInput(label="Secciones de tu página", placeholder="Inicio, Servicios, Galería, Contacto...", max_length=300)
+        self.cta = discord.ui.TextInput(label="Texto del botón principal", max_length=70, required=False, default="Conocer más")
+        self.cta_url = discord.ui.TextInput(label="Enlace del botón (opcional)", placeholder="https://...", max_length=300, required=False)
+        for item in (self.colors, self.style, self.sections, self.cta, self.cta_url):
+            self.add_item(item)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        self.answers.update({"colors": self.colors.value, "style": self.style.value,
+                             "sections": self.sections.value, "cta": self.cta.value,
+                             "cta_url": self.cta_url.value})
+        await interaction.response.send_modal(BuilderStepThree(self.vip, self.answers))
+
+
+class BuilderStepThree(discord.ui.Modal):
+    def __init__(self, vip: bool, answers: dict):
+        super().__init__(title="VΛLTRIX • Funciones y detalles", timeout=600)
+        self.vip, self.answers = vip, dict(answers)
+        self.features = discord.ui.TextInput(label="Qué funciones quieres", placeholder="Tarjetas, menú, galería, filtros...", max_length=900, required=False)
+        self.api_need = discord.ui.TextInput(label="¿Necesitas una API? (Sí/No)", max_length=40, required=False, default="No")
+        self.api_type = discord.ui.TextInput(label="Qué debería hacer esa API", max_length=400, required=False)
+        self.contact = discord.ui.TextInput(label="Contacto o redes (opcional)", max_length=350, required=False)
+        self.extra = discord.ui.TextInput(label="Detalles extra / instrucciones", style=discord.TextStyle.paragraph, max_length=900, required=False)
+        for item in (self.features, self.api_need, self.api_type, self.contact, self.extra):
+            self.add_item(item)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        self.answers.update({"features": self.features.value, "api_need": self.api_need.value,
+                             "api_type": self.api_type.value, "contact": self.contact.value,
+                             "extra": self.extra.value})
+        await interaction.response.defer(thinking=True, ephemeral=False)
+        try:
+            zip_data, preview_data, info = await asyncio.wait_for(
+                asyncio.to_thread(build_builder_project, self.answers, self.vip), timeout=35
+            )
+            embed = discord.Embed(
+                title="✨ Tu página está preparada",
+                description=(
+                    f"**Nombre:** {info['name']}\\n**Plan:** {'👑 VIP PLUS' if info['vip'] else '🌐 FREE'}\\n"
+                    f"**Secciones:** {info['sections']}\\n"
+                    f"**JavaScript:** {'Incluido' if info['vip'] else 'No incluido en FREE'}\\n"
+                    f"**API inicial:** {'Incluida' if info['api'] else 'No solicitada / no disponible en FREE'}\\n\\n"
+                    "La imagen es una vista previa ilustrativa; abre el ZIP para ver el HTML real."
+                ), color=COLOR
+            )
+            embed.set_image(url="attachment://preview.png")
+            await interaction.followup.send(
+                embed=embed,
+                files=[
+                    discord.File(io.BytesIO(zip_data), filename=f"{safe_name(info['name'])}-VALTRIX.zip"),
+                    discord.File(io.BytesIO(preview_data), filename="preview.png")
+                ]
+            )
+        except asyncio.TimeoutError:
+            await interaction.followup.send("⏳ El generador tardó demasiado. Vuelve a iniciar el cuestionario.", ephemeral=True)
+        except Exception:
+            log.exception("Error generando página desde el cuestionario")
+            await interaction.followup.send("❌ No pude generar el proyecto. Revisa los registros e inténtalo otra vez.", ephemeral=True)
+
+
+class BuilderStepOne(discord.ui.Modal):
+    def __init__(self, vip: bool):
+        super().__init__(title="VΛLTRIX • Tu nueva página", timeout=600)
+        self.vip = vip
+        self.name = discord.ui.TextInput(label="Cómo quieres que se llame", max_length=90)
+        self.kind = discord.ui.TextInput(label="Qué tipo de página será", placeholder="Portfolio, tienda visual, comunidad...", max_length=90)
+        self.purpose = discord.ui.TextInput(label="Cuál es el objetivo de la página", style=discord.TextStyle.paragraph, max_length=350)
+        self.description = discord.ui.TextInput(label="Qué texto principal debe mostrar", style=discord.TextStyle.paragraph, max_length=900)
+        self.language = discord.ui.TextInput(label="Idioma de la página", max_length=40, required=False, default="Español")
+        for item in (self.name, self.kind, self.purpose, self.description, self.language):
+            self.add_item(item)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        answers = {"name": self.name.value, "kind": self.kind.value,
+                   "purpose": self.purpose.value, "description": self.description.value,
+                   "language": self.language.value}
+        await interaction.response.send_modal(BuilderStepTwo(self.vip, answers))
+
+
+class BuilderStartView(discord.ui.View):
+    def __init__(self, vip: bool):
+        super().__init__(timeout=None)
+        self.vip = vip
+
+    @discord.ui.button(label="EMPEZAR CUESTIONARIO", emoji="✨",
+                       style=discord.ButtonStyle.success, custom_id="valtrix:builder:start")
+    async def start(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.guild is None or not isinstance(interaction.user, discord.Member):
+            return await interaction.response.send_message("Usa este botón dentro del servidor.", ephemeral=True)
+        allowed = member_has_vip(interaction.user) if self.vip else member_has_free(interaction.user)
+        if not allowed:
+            return await interaction.response.send_message("Tu acceso ya no está habilitado para este plan.", ephemeral=True)
+        await interaction.response.send_modal(BuilderStepOne(self.vip))
+
+
+async def create_builder_ticket(interaction: discord.Interaction):
+    guild = interaction.guild
+    if guild is None or not isinstance(interaction.user, discord.Member):
+        return await interaction.response.send_message("Este botón solo funciona dentro del servidor.", ephemeral=True)
+    vip = member_has_vip(interaction.user)
+    if not vip and not member_has_free(interaction.user):
+        return await interaction.response.send_message("🌐 Necesitas el rol FREE habilitado o VIP PLUS para crear tu página.", ephemeral=True)
+    category = get_ticket_category(guild)
+    if category is None:
+        return await interaction.response.send_message("❌ No encuentro la categoría de tickets. Crea una categoría cuyo nombre contenga 'ticket'.", ephemeral=True)
+    marker = f"valtrix-owner:{interaction.user.id}"
+    existing = next((ch for ch in category.text_channels if ch.topic and marker in ch.topic and "valtrix-mode:builder" in ch.topic), None)
+    if existing:
+        return await interaction.response.send_message(f"Ya tienes un creador abierto: {existing.mention}", ephemeral=True)
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    try:
+        bot_member = guild.me or await guild.fetch_member(bot.user.id)
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(view_channel=False),
+            interaction.user: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True),
+            bot_member: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, manage_channels=True)
+        }
+        channel = await guild.create_text_channel(
+            name=f"crear-{safe_name(interaction.user.name)}", category=category,
+            overwrites=overwrites, topic=f"{marker};valtrix-mode:builder",
+            reason=f"Creador de página VΛLTRIX solicitado por {interaction.user}"
+        )
+        embed = discord.Embed(
+            title="✨ VΛLTRIX • CREA TU PROPIA PÁGINA",
+            description=(
+                "Responde el cuestionario en tres partes. Cuanto más detalles, mejor quedará el resultado.\\n\\n"
+                f"**Plan detectado:** {'👑 VIP PLUS' if vip else '🌐 FREE'}\\n"
+                + ("HTML + CSS + JavaScript + base de API cuando corresponda." if vip
+                   else "HTML + CSS. Sin JavaScript ni generación de API en el plan FREE.")
+                + "\\n\\nNo escribas contraseñas, tokens ni claves secretas."
+            ), color=COLOR
+        )
+        await channel.send(content=interaction.user.mention, embed=embed, view=BuilderStartView(vip))
+        await interaction.followup.send(f"✅ Tu espacio para crear la página está listo: {channel.mention}", ephemeral=True)
+    except discord.Forbidden:
+        log.exception("No se pudo crear ticket del constructor")
+        await interaction.followup.send("❌ Necesito permisos para gestionar canales.", ephemeral=True)
+    except Exception:
+        log.exception("Error creando ticket del constructor")
+        await interaction.followup.send("❌ No pude abrir el creador. Inténtalo de nuevo.", ephemeral=True)
+
 class MainPanel(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -992,6 +1384,13 @@ class MainPanel(discord.ui.View):
     async def vip(self, interaction: discord.Interaction, button: discord.ui.Button):
         await create_ticket(interaction, True)
 
+    @discord.ui.button(
+        label="Crea tu propia página", emoji="✨",
+        style=discord.ButtonStyle.success, custom_id="valtrix:builder"
+    )
+    async def builder(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await create_builder_ticket(interaction)
+
 
 class ValtrixBot(commands.Bot):
     async def setup_hook(self):
@@ -999,6 +1398,8 @@ class ValtrixBot(commands.Bot):
         self.add_view(StartView(False))
         self.add_view(StartView(True))
         self.add_view(TicketView())
+        self.add_view(BuilderStartView(False))
+        self.add_view(BuilderStartView(True))
         guild = discord.Object(id=GUILD_ID)
         try:
             synced = await self.tree.sync(guild=guild)
