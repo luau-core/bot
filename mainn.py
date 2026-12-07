@@ -1093,7 +1093,7 @@ def build_builder_project(answers: dict, vip: bool):
     description = (answers.get("description") or purpose).strip()[:900]
     language = (answers.get("language") or "Español").strip()[:40]
     primary, secondary = _builder_colors(answers.get("colors", ""))
-    style_hint = (answers.get("style") or "Moderno y limpio").strip()[:180]
+    style_hint = (answers.get("style") or "Moderno y limpio").strip()[:300]
     section_names = _builder_sections(answers.get("sections", ""))
     cta = (answers.get("cta") or "Conocer más").strip()[:70]
     cta_url = _builder_safe_link(answers.get("cta_url", ""))
@@ -1103,8 +1103,10 @@ def build_builder_project(answers: dict, vip: bool):
     contact = (answers.get("contact") or "").strip()[:350]
     extra = (answers.get("extra") or "").strip()[:900]
 
-    dark = any(word in (style_hint + " " + secondary).lower()
-               for word in ("oscuro", "dark", "negro", "gaming", "neon"))
+    visual_request = (style_hint + " " + (answers.get("extra") or "")).lower()
+    glass = any(word in visual_request for word in ("liquid glass", "glassmorphism", "glass", "cristal", "vidrio"))
+    dark = any(word in (visual_request + " " + secondary).lower()
+               for word in ("oscuro", "dark", "negro", "gaming", "neon", "liquid glass", "glass"))
     bg = "#10121A" if dark else "#F4F6FA"
     surface = "#191D29" if dark else "#FFFFFF"
     ink = "#F7F8FC" if dark else "#202433"
@@ -1125,6 +1127,7 @@ def build_builder_project(answers: dict, vip: bool):
         for i, label in enumerate(safe_sections)
     )
     contact_section = f'<p class="contact">{safe_contact}</p>' if contact else '<p class="contact">Añade aquí tus datos de contacto.</p>'
+    vip_controls = """<div class="vip-controls"><button class="ui-btn" id="themeToggle" type="button" aria-label="Cambiar tema">◐ Tema</button><button class="ui-btn menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="siteNav">☰ Menú</button></div>""" if vip else ""
     html_page = f"""<!doctype html>
 <html lang="es">
 <head>
@@ -1135,7 +1138,7 @@ def build_builder_project(answers: dict, vip: bool):
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="topbar"><a class="brand" href="#inicio">{safe_name}</a><nav>{nav}</nav></header>
+<header class="topbar"><a class="brand" href="#inicio">{safe_name}</a><nav id="siteNav">{nav}</nav>{vip_controls}</header>
 <main>
 <section class="hero" id="inicio">
 <span class="eyebrow">{safe_kind}</span>
@@ -1177,16 +1180,63 @@ footer{{text-align:center;padding:25px;color:var(--muted);font-size:.82rem}}
 a:focus-visible{{outline:3px solid var(--primary);outline-offset:4px}}
 @media(max-width:760px){{.topbar{{align-items:flex-start;flex-direction:column}}nav{{gap:12px}}.section-grid{{grid-template-columns:1fr}}.contact-panel{{align-items:flex-start;flex-direction:column}}main{{padding-top:18px}}}}
 """
-    js = """// Interacciones locales no sensibles, solo VIP PLUS.
+    if glass:
+        css += """
+/* Liquid glass / glassmorphism */
+body { background: radial-gradient(circle at 12% 8%, color-mix(in srgb,var(--primary) 25%,transparent), transparent 34%), var(--bg); }
+.topbar, .hero, .card, .contact-panel {
+  background: color-mix(in srgb, var(--surface) 66%, transparent);
+  border: 1px solid color-mix(in srgb, #ffffff 24%, var(--primary));
+  box-shadow: 0 18px 55px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.28);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+}
+.hero { background: linear-gradient(135deg, color-mix(in srgb,var(--surface) 70%,transparent), color-mix(in srgb,var(--primary) 18%,transparent)); }
+.card { transition: transform .25s ease, box-shadow .25s ease; }
+.card:hover { transform: translateY(-6px); box-shadow: 0 24px 60px rgba(0,0,0,.22); }
+"""
+    if vip:
+        css += """
+/* Controles VIP PLUS */
+.vip-controls { display:flex; gap:10px; align-items:center; }
+.ui-btn { border:1px solid color-mix(in srgb,var(--primary) 45%,transparent); background:var(--surface); color:var(--ink); border-radius:999px; padding:10px 15px; cursor:pointer; font:inherit; }
+.menu-toggle { display:none; }
+.reveal { opacity:0; transform:translateY(18px); transition:opacity .55s ease, transform .55s ease; }
+.reveal.is-visible { opacity:1; transform:translateY(0); }
+body.light-mode { --bg:#F2F5FA; --surface:rgba(255,255,255,.82); --ink:#202433; --muted:#626B7B; }
+@media(max-width:760px) {
+  .topbar { position:relative; }
+  .menu-toggle { display:inline-flex; }
+  nav#siteNav { display:none; width:100%; flex-direction:column; padding:14px; border-radius:18px; background:var(--surface); }
+  nav#siteNav.is-open { display:flex; }
+  .vip-controls { margin-left:auto; }
+}
+@media(prefers-reduced-motion:reduce) { .reveal,.card { transition:none; } html { scroll-behavior:auto; } }
+"""
+    js = """// Interacciones locales incluidas en VIP PLUS.
+const nav = document.getElementById("siteNav");
+const menuToggle = document.getElementById("menuToggle");
+if (menuToggle && nav) {
+  menuToggle.addEventListener("click", () => {
+    const opened = nav.classList.toggle("is-open");
+    menuToggle.setAttribute("aria-expanded", String(opened));
+  });
+}
+const themeToggle = document.getElementById("themeToggle");
+if (themeToggle) themeToggle.addEventListener("click", () => document.body.classList.toggle("light-mode"));
 document.querySelectorAll('a[href^="#"]').forEach((link) => {
-  link.addEventListener('click', (event) => {
-    const target = document.querySelector(link.getAttribute('href'));
-    if (target) {
-      event.preventDefault();
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+  link.addEventListener("click", (event) => {
+    const target = document.querySelector(link.getAttribute("href"));
+    if (target) { event.preventDefault(); target.scrollIntoView({ behavior: "smooth", block: "start" }); }
   });
 });
+const revealItems = document.querySelectorAll(".card, .hero, .contact-panel");
+if ("IntersectionObserver" in window) {
+  const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
+    if (entry.isIntersecting) { entry.target.classList.add("is-visible"); observer.unobserve(entry.target); }
+  }), { threshold: 0.12 });
+  revealItems.forEach((item) => { item.classList.add("reveal"); observer.observe(item); });
+}
 """
     wants_api = vip and bool(re.match(r"^(si|sí|yes|y|true)\b", api_need.lower()))
     api_files = {}
@@ -1231,6 +1281,8 @@ app.listen(port, () => console.log('API listening on ' + port));
         archive.writestr("index.html", html_page)
         archive.writestr("styles.css", css)
         archive.writestr("ENGINEERING-REVIEW.txt", build_engineering_review(answers, vip))
+        if vip:
+            archive.writestr("VIP-ADVANCED-SPEC.txt", "VIP PLUS STUDIO\\n" + "Estilo solicitado: " + style_hint + "\\n" + "Funciones solicitadas: " + features + "\\n" + "Detalles extra: " + extra + "\\n\\nIncluye controles de menú móvil, cambio de tema y animaciones de entrada. Las funciones específicas adicionales deben implementarse y probarse según el proyecto.\\n")
         archive.writestr("README.txt",
             "VΛLTRIX PAGE CREATOR\n"
             f"Nombre: {name}\nTipo: {kind}\nObjetivo: {purpose}\n"
@@ -1297,7 +1349,7 @@ class BuilderStepTwo(discord.ui.Modal):
         super().__init__(title="VΛLTRIX • Diseño visual", timeout=600)
         self.vip, self.answers = vip, dict(answers)
         self.colors = discord.ui.TextInput(label="Colores (ej. #D93648 #10121A)", max_length=120, required=False, default="#D93648 #10121A")
-        self.style = discord.ui.TextInput(label="Estilo visual", placeholder="Minimalista, gaming, elegante, oscuro...", max_length=180)
+        self.style = discord.ui.TextInput(label="¿Cómo quieres que se vea?", placeholder="Liquid glass, glassmorphism, neon, 3D, minimalista...", max_length=300)
         self.sections = discord.ui.TextInput(label="Secciones de tu página", placeholder="Inicio, Servicios, Galería, Contacto...", max_length=300)
         self.cta = discord.ui.TextInput(label="Texto del botón principal", max_length=70, required=False, default="Conocer más")
         self.cta_url = discord.ui.TextInput(label="Enlace del botón (opcional)", placeholder="https://...", max_length=300, required=False)
@@ -1387,23 +1439,29 @@ class BuilderStartView(discord.ui.View):
         if interaction.guild is None or not isinstance(interaction.user, discord.Member):
             return await interaction.response.send_message("Usa este botón dentro del servidor.", ephemeral=True)
         vip = member_has_vip(interaction.user)
+        is_vip_ticket = bool(interaction.channel and interaction.channel.topic and "valtrix-mode:builder-vip" in interaction.channel.topic)
+        if is_vip_ticket and not vip:
+            return await interaction.response.send_message("Este creador avanzado es exclusivo de VIP PLUS.", ephemeral=True)
         if not vip and not member_has_free(interaction.user):
             return await interaction.response.send_message("Tu acceso FREE o VIP PLUS no está habilitado.", ephemeral=True)
         await interaction.response.send_modal(BuilderStepOne(vip))
 
 
-async def create_builder_ticket(interaction: discord.Interaction):
+async def create_builder_ticket(interaction: discord.Interaction, vip_required: bool = False):
     guild = interaction.guild
     if guild is None or not isinstance(interaction.user, discord.Member):
         return await interaction.response.send_message("Este botón solo funciona dentro del servidor.", ephemeral=True)
     vip = member_has_vip(interaction.user)
+    if vip_required and not vip:
+        return await interaction.response.send_message("👑 Este botón es exclusivo para miembros VIP PLUS.", ephemeral=True)
     if not vip and not member_has_free(interaction.user):
         return await interaction.response.send_message("🌐 Necesitas el rol FREE habilitado o VIP PLUS para crear tu página.", ephemeral=True)
     category = get_ticket_category(guild)
     if category is None:
         return await interaction.response.send_message("❌ No encuentro la categoría de tickets. Crea una categoría cuyo nombre contenga 'ticket'.", ephemeral=True)
     marker = f"valtrix-owner:{interaction.user.id}"
-    existing = next((ch for ch in category.text_channels if ch.topic and marker in ch.topic and "valtrix-mode:builder" in ch.topic), None)
+    mode_marker = "valtrix-mode:builder-vip" if vip_required else "valtrix-mode:builder"
+    existing = next((ch for ch in category.text_channels if ch.topic and marker in ch.topic and mode_marker in ch.topic), None)
     if existing:
         return await interaction.response.send_message(f"Ya tienes un creador abierto: {existing.mention}", ephemeral=True)
     await interaction.response.defer(ephemeral=True, thinking=True)
@@ -1416,13 +1474,13 @@ async def create_builder_ticket(interaction: discord.Interaction):
         }
         channel = await guild.create_text_channel(
             name=f"crear-{safe_name(interaction.user.name)}", category=category,
-            overwrites=overwrites, topic=f"{marker};valtrix-mode:builder",
+            overwrites=overwrites, topic=f"{marker};{mode_marker}",
             reason=f"Creador de página VΛLTRIX solicitado por {interaction.user}"
         )
         embed = discord.Embed(
-            title="✨ VΛLTRIX • CREA TU PROPIA PÁGINA",
+            title=("👑 VΛLTRIX • VIP PLUS STUDIO" if vip_required else "✨ VΛLTRIX • CREA TU PROPIA PÁGINA"),
             description=(
-                "Responde el cuestionario en tres partes. Cuanto más detalles, mejor quedará el resultado.\\n\\n"
+                ("Estudio avanzado VIP PLUS: especifica diseño, efectos, componentes y funciones.\\n\\n" if vip_required else "Responde el cuestionario en tres partes. Cuanto más detalles, mejor quedará el resultado.\\n\\n")
                 f"**Plan detectado:** {'👑 VIP PLUS' if vip else '🌐 FREE'}\\n"
                 + ("HTML + CSS + JavaScript + base de API cuando corresponda." if vip
                    else "HTML + CSS. Sin JavaScript ni generación de API en el plan FREE.")
@@ -1462,6 +1520,13 @@ class MainPanel(discord.ui.View):
     )
     async def builder(self, interaction: discord.Interaction, button: discord.ui.Button):
         await create_builder_ticket(interaction)
+
+    @discord.ui.button(
+        label="VIP PLUS • WEB STUDIO", emoji="👑",
+        style=discord.ButtonStyle.primary, custom_id="valtrix:builder:vip"
+    )
+    async def builder_vip(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await create_builder_ticket(interaction, vip_required=True)
 
 
 class ValtrixBot(commands.Bot):
