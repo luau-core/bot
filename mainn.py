@@ -1003,7 +1003,7 @@ def _builder_colors(raw: str):
 
 
 def _builder_sections(raw: str):
-    items = [x.strip(" -•\t") for x in re.split(r"[,;\n]+", raw or "") if x.strip(" -•\\t")]
+    items = [x.strip(" -•\t") for x in re.split(r"[,;\n]+", raw or "") if x.strip(" -•\t")]
     return items[:8] or ["Sobre nosotros", "Servicios", "Contacto"]
 
 
@@ -1125,7 +1125,7 @@ document.querySelectorAll('a[href^="#"]').forEach((link) => {
   });
 });
 """
-    wants_api = vip and bool(re.match(r"^(si|sí|yes|y|true)\\b", api_need.lower()))
+    wants_api = vip and bool(re.match(r"^(si|sí|yes|y|true)\b", api_need.lower()))
     api_files = {}
     if wants_api:
         api_files["api/server.js"] = """// API inicial segura para VΛLTRIX. Completa y revisa antes de publicar.
