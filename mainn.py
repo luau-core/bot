@@ -1168,6 +1168,13 @@ def build_builder_project(answers: dict, vip: bool, premium_finish: bool = False
     safe_features = html.escape(features)
     safe_extra = html.escape(extra)
     safe_sections = [html.escape(x[:90]) for x in section_names]
+    photo_data = answers.get("photo_data")
+    photo_ext = answers.get("photo_ext", "jpg")
+    photo_placement = (answers.get("photo_request") or "En una sección destacada").strip()
+    photo_markup = (
+        f'<figure class="photo-feature"><img src="assets/user-photo.{photo_ext}" alt="{html.escape(answers.get("photo_alt") or name, quote=True)}"><figcaption>{html.escape(photo_placement[:180])}</figcaption></figure>'
+        if photo_data else ""
+    )
     nav = "".join(f'<a href="#section-{i+1}">{label}</a>' for i, label in enumerate(safe_sections))
     cards = "".join(
         f'<article class="card" id="section-{i+1}"><span class="number">0{i+1}</span>'
@@ -1189,12 +1196,14 @@ def build_builder_project(answers: dict, vip: bool, premium_finish: bool = False
 <header class="topbar"><a class="brand" href="#inicio">{safe_name}</a><nav id="siteNav">{nav}</nav>{vip_controls}</header>
 <main>
 <section class="hero" id="inicio">
-<span class="eyebrow">{safe_kind}</span>
+<div class="hero-copy"><span class="eyebrow">{safe_kind}</span>
 <h1>{safe_name}</h1>
 <p class="lead">{safe_description}</p>
-<a class="cta" href="{cta_url}">{safe_cta} <span aria-hidden="true">↗</span></a>
+<a class="cta" href="{cta_url}">{safe_cta} <span aria-hidden="true">↗</span></a></div>
+{photo_markup if any(w in photo_placement.lower() for w in ("hero", "portada", "banner", "principal", "inicio")) else ""}
 </section>
 <section class="section-grid" aria-label="Contenido principal">{cards}</section>
+{photo_markup if photo_data and not any(w in photo_placement.lower() for w in ("hero", "portada", "banner", "principal", "inicio")) else ""}
 <section class="contact-panel" id="contacto"><div><span class="eyebrow">HABLEMOS</span><h2>¿Lo hacemos realidad?</h2>{contact_section}</div><a class="cta" href="{cta_url}">{safe_cta}</a></section>
 </main>
 <footer>Creado con VΛLTRIX HTML · {html.escape(language)}</footer>
@@ -1283,6 +1292,40 @@ main { padding-top:54px; }
 .card { min-height:245px;padding:34px;border-radius:28px; }
 .card h2 { font-size:1.48rem; }
 .contact-panel { padding:clamp(28px,5vw,54px);border-radius:30px; }
+"""
+    css += """
+/* VΛLTRIX SIGNATURE MOTION + EDITORIAL LAYOUT */
+body { overflow-x:hidden; background-attachment:fixed; }
+body:before { content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(circle at 8% 18%,color-mix(in srgb,var(--primary) 13%,transparent),transparent 27%),radial-gradient(circle at 88% 78%,color-mix(in srgb,var(--secondary) 12%,transparent),transparent 30%); }
+.topbar { width:100%; }
+.hero { display:grid;grid-template-columns:minmax(0,1.15fr) minmax(260px,.85fr);align-items:center;gap:clamp(24px,5vw,68px);min-height:460px;padding:clamp(36px,6vw,78px);border-radius:34px;box-shadow:0 30px 90px rgba(0,0,0,.18);animation:valtrix-rise .85s both; }
+.hero-copy { position:relative;z-index:1; }
+.hero:after { animation:valtrix-orbit 18s linear infinite; }
+h1 { font-size:clamp(3rem,7vw,6.2rem);line-height:.98;letter-spacing:-.075em;margin:18px 0 24px; }
+.eyebrow { display:inline-flex;padding:9px 13px;border:1px solid color-mix(in srgb,var(--primary) 38%,transparent);border-radius:999px;background:color-mix(in srgb,var(--primary) 9%,transparent);backdrop-filter:blur(12px); }
+.section-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:22px;margin:clamp(34px,6vw,76px) 0; }
+.card { min-height:250px;padding:clamp(25px,3vw,38px);border-radius:26px;background:linear-gradient(145deg,color-mix(in srgb,var(--surface) 94%,transparent),color-mix(in srgb,var(--primary) 5%,var(--surface)));backdrop-filter:blur(16px); }
+.card:nth-child(3n+2) { transform:translateY(18px); }
+.card h2 { font-size:clamp(1.3rem,2vw,1.65rem);line-height:1.15; }
+.number { display:inline-grid;place-items:center;width:42px;height:42px;border-radius:14px;background:color-mix(in srgb,var(--primary) 15%,transparent); }
+.contact-panel { border-radius:30px;padding:clamp(28px,5vw,54px);background:linear-gradient(120deg,color-mix(in srgb,var(--surface) 95%,transparent),color-mix(in srgb,var(--primary) 9%,var(--surface)));backdrop-filter:blur(16px); }
+.photo-feature { position:relative;margin:0;min-width:0;overflow:hidden;border-radius:28px;aspect-ratio:4/3;background:var(--surface);box-shadow:0 25px 65px rgba(0,0,0,.24); }
+.photo-feature img { display:block;width:100%;height:100%;object-fit:cover;transition:transform .9s cubic-bezier(.2,.7,.2,1),filter .6s; }
+.photo-feature:hover img { transform:scale(1.055);filter:saturate(1.08); }
+.photo-feature figcaption { position:absolute;left:14px;right:14px;bottom:14px;padding:12px 16px;border:1px solid rgba(255,255,255,.2);border-radius:15px;background:rgba(10,12,18,.55);color:white;backdrop-filter:blur(14px);font-size:.82rem; }
+.cta { min-height:50px;padding:15px 23px; }
+@keyframes valtrix-rise { from { opacity:0;transform:translateY(24px); } to { opacity:1;transform:translateY(0); } }
+@keyframes valtrix-orbit { to { transform:rotate(360deg); } }
+@keyframes valtrix-float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-8px); } }
+.card:nth-child(odd) .number { animation:valtrix-float 5s ease-in-out infinite; }
+@media(max-width:760px) {
+ .hero { grid-template-columns:1fr;min-height:0; }
+ .card:nth-child(3n+2) { transform:none; }
+ .photo-feature { aspect-ratio:16/10; }
+}
+@media(prefers-reduced-motion:reduce) {
+ *,*::before,*::after { animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important; }
+}
 """
     if vip:
         css += """
@@ -1390,6 +1433,8 @@ app.listen(port, () => console.log('API listening on ' + port));
             archive.writestr("script.js", js)
             for path, content in api_files.items():
                 archive.writestr(path, content)
+        if photo_data:
+            archive.writestr(f"assets/user-photo.{photo_ext}", photo_data)
 
     width, height = 1200, 850
     image = Image.new("RGB", (width, height), bg)
@@ -1437,7 +1482,8 @@ app.listen(port, () => console.log('API listening on ' + port));
         "name": name, "vip": vip, "api": bool(api_files), "sections": len(section_names),
         "style": style_hint, "features": features, "glass": glass,
         "particles": any(word in visual_request for word in ("particula", "partícula", "particle", "estrellas", "stars", "polvo brillante")),
-        "requested_api": api_need
+        "requested_api": api_need, "photo": bool(photo_data),
+        "photo_placement": photo_placement
     }
 
 
@@ -1489,13 +1535,18 @@ class BuilderStepTwo(discord.ui.Modal):
             description="Página que se abrirá al pulsar. Pega un enlace https://; opcional.",
             component=discord.ui.TextInput(placeholder="https://discord.gg/...", max_length=500, required=False)
         )
-        for item in (self.style, self.sections, self.cta, self.cta_url):
+        self.photo_request = discord.ui.Label(
+            text="¿Deseas colocar una foto? ¿Dónde y cómo?",
+            description="Di sí/no y, si sí, indica ubicación y aspecto: hero, galería, tarjeta, recorte, bordes, etc.",
+            component=discord.ui.TextInput(style=discord.TextStyle.paragraph, max_length=1000, required=False, placeholder="Sí. En el hero a la derecha, grande, recorte panorámico con bordes redondeados."))
+        for item in (self.style, self.sections, self.cta, self.cta_url, self.photo_request):
             self.add_item(item)
 
     async def on_submit(self, interaction: discord.Interaction):
         self.answers.update({"style": self.style.component.value,
                              "sections": self.sections.component.value, "cta": self.cta.component.value,
-                             "cta_url": self.cta_url.component.value})
+                             "cta_url": self.cta_url.component.value,
+                             "photo_request": self.photo_request.component.value})
         await interaction.response.send_message(
             "✅ **Parte 2 guardada.** Pulsa el botón para continuar con funciones, API y detalles extra.",
             view=BuilderStepThreeView(self.vip, self.answers), ephemeral=True
@@ -1587,6 +1638,83 @@ class BuilderRefineView(discord.ui.View):
         )
 
 
+async def deliver_builder_result(interaction: discord.Interaction, answers: dict, vip: bool):
+    try:
+        zip_data, preview_data, info = await asyncio.wait_for(
+            asyncio.to_thread(build_builder_project, answers, vip), timeout=45
+        )
+        embed = discord.Embed(
+            title="✨ Tu página profesional está preparada",
+            description=(
+                f"**Nombre:** {info['name']}\n"
+                f"**Plan:** {'👑 VIP PLUS' if info['vip'] else '🌐 FREE'}\n"
+                f"**Secciones:** {info['sections']}\n"
+                f"**Estilo:** {info['style'][:220]}\n"
+                + ("**Fotografía integrada:** Sí — " + info.get("photo_placement", "")[:140] + "\n" if info.get("photo") else "**Fotografía integrada:** No se adjuntó ninguna.\n")
+                + "\n**Acabado visual:** sistema editorial, capas de profundidad, tarjetas elaboradas, microinteracciones, animaciones CSS, responsive y respeto por movimiento reducido.\n"
+                + ("**VIP PLUS:** menú móvil, cambio de tema, desplazamiento suave y animaciones JavaScript.\n" if info["vip"] else "**FREE:** solo HTML + CSS; incluye animaciones CSS sin JavaScript.\n")
+                + ("**API:** se adjunta un esqueleto inicial; las rutas específicas requieren implementación y pruebas.\n" if info["api"] else "")
+                + f"\n**Archivos:** {len(zipfile.ZipFile(io.BytesIO(zip_data)).namelist())}. Elige ZIP o archivos separados después de revisar la página.\n"
+                + "La vista previa es ilustrativa; revisa el sitio en navegador antes de publicarlo."
+            ), color=COLOR
+        )
+        embed.set_image(url="attachment://preview.png")
+        await interaction.followup.send(
+            embed=embed, files=[discord.File(io.BytesIO(preview_data), filename="preview.png")],
+            view=BuilderRefineView(answers, vip, zip_data, info)
+        )
+    except asyncio.TimeoutError:
+        await interaction.followup.send("⏳ El generador tardó demasiado. Vuelve a intentarlo.", ephemeral=True)
+    except Exception:
+        log.exception("Error generando página desde el cuestionario")
+        await interaction.followup.send("❌ No pude generar el proyecto. Revisa los registros e inténtalo otra vez.", ephemeral=True)
+
+
+class BuilderPhotoUploadView(discord.ui.View):
+    def __init__(self, answers: dict, vip: bool, owner_id: int):
+        super().__init__(timeout=900)
+        self.answers, self.vip, self.owner_id = dict(answers), vip, owner_id
+
+    async def _finish(self, interaction: discord.Interaction, with_photo: bool):
+        if interaction.user.id != self.owner_id:
+            return await interaction.response.send_message("Este cuestionario pertenece a otra persona.", ephemeral=True)
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        if with_photo:
+            if interaction.channel is None:
+                return await interaction.followup.send("No encuentro el ticket para buscar la foto.", ephemeral=True)
+            found = None
+            async for message in interaction.channel.history(limit=35):
+                if message.author.id != self.owner_id:
+                    continue
+                for attachment in message.attachments:
+                    content_type = (attachment.content_type or "").lower()
+                    ext = attachment.filename.rsplit(".", 1)[-1].lower() if "." in attachment.filename else ""
+                    if content_type in ("image/jpeg", "image/png", "image/webp") and ext in ("jpg", "jpeg", "png", "webp"):
+                        found = attachment
+                        break
+                if found:
+                    break
+            if not found:
+                return await interaction.followup.send(
+                    "No encontré una foto tuya reciente. Adjunta JPG, PNG o WEBP en este ticket y vuelve a pulsar el botón. Máximo 8 MB.",
+                    ephemeral=True
+                )
+            if found.size > 8 * 1024 * 1024:
+                return await interaction.followup.send("La imagen supera 8 MB. Envía una versión más ligera.", ephemeral=True)
+            self.answers["photo_data"] = await found.read()
+            self.answers["photo_ext"] = "jpg" if found.filename.lower().endswith((".jpg", ".jpeg")) else found.filename.rsplit(".", 1)[-1].lower()
+            self.answers["photo_alt"] = self.answers.get("name", "Fotografía del proyecto")
+        await deliver_builder_result(interaction, self.answers, self.vip)
+
+    @discord.ui.button(label="Ya adjunté mi foto • Generar", emoji="🖼️", style=discord.ButtonStyle.success)
+    async def with_photo(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._finish(interaction, True)
+
+    @discord.ui.button(label="Generar sin foto", emoji="➡️", style=discord.ButtonStyle.secondary)
+    async def without_photo(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._finish(interaction, False)
+
+
 class BuilderStepThree(discord.ui.Modal):
     def __init__(self, vip: bool, answers: dict):
         super().__init__(title="VΛLTRIX • Funciones y detalles", timeout=600)
@@ -1603,44 +1731,18 @@ class BuilderStepThree(discord.ui.Modal):
         self.answers.update({"features": self.features.component.value, "api_need": self.api_need.component.value,
                              "api_type": self.api_type.component.value, "contact": self.contact.component.value,
                              "extra": self.extra.component.value})
-        await interaction.response.defer(thinking=True, ephemeral=False)
-        try:
-            zip_data, preview_data, info = await asyncio.wait_for(
-                asyncio.to_thread(build_builder_project, self.answers, self.vip), timeout=35
+        wants_photo = self.answers.get("photo_request", "").strip().lower()
+        if wants_photo and not any(word in wants_photo for word in ("no", "no quiero", "sin foto", "ninguna")):
+            await interaction.response.send_message(
+                "🖼️ **Fotografía del proyecto**\n"
+                "Adjunta una imagen JPG, PNG o WEBP directamente en este ticket. "
+                "El bot la integrará según la ubicación y el estilo que describiste. "
+                "Después pulsa **Ya adjunté mi foto • Generar**. Si prefieres no usar una, pulsa el otro botón.",
+                view=BuilderPhotoUploadView(self.answers, self.vip, interaction.user.id), ephemeral=True
             )
-            embed = discord.Embed(
-                title="✨ Tu página está preparada",
-                description=(
-                    f"**Nombre:** {info['name']}\n"
-                    f"**Plan:** {'👑 VIP PLUS' if info['vip'] else '🌐 FREE'}\n"
-                    f"**Secciones creadas:** {info['sections']}\n"
-                    f"**Estilo solicitado:** {info['style'][:220]}\n\n"
-                    "**QUÉ HACE LA PÁGINA**\n"
-                    "• Muestra el título, presentación y secciones que indicó la persona.\n"
-                    "• Los enlaces del menú llevan a sus secciones y el botón principal abre el destino indicado.\n"
-                    "• Se adapta a móvil y escritorio.\n"
-                    + ("• VIP PLUS: menú móvil, cambio claro/oscuro, desplazamiento suave y animaciones de entrada.\n" if info['vip'] else "• FREE: HTML y CSS, sin JavaScript.\n")
-                    + ("• Estilo de cristal y transparencias aplicado.\n" if info['glass'] else "")
-                    + ("• Fondo decorativo con partículas aplicado.\n" if info['particles'] else "")
-                    + ("• Se adjunta una base de API; las rutas específicas aún deben programarse y probarse.\n" if info['api'] else "")
-                    + "\n**FUNCIONES PEDIDAS:** " + info['features'][:500] + "\n\n"
-                    + "La imagen adjunta es una vista previa ilustrativa del diseño, no una captura de un navegador real. "
-                    + "Las funciones personalizadas se muestran como requisitos y no se consideran implementadas hasta programarlas y probarlas. "
-                    + f"\n\n**ARCHIVOS:** {len(zipfile.ZipFile(io.BytesIO(zip_data)).namelist())} archivos disponibles. Puedes recibirlos juntos en ZIP o por separado.\n"
-                    + "El generador aplica un sistema de diseño local profesional; no es una IA generativa."
-                ), color=COLOR
-            )
-            embed.set_image(url="attachment://preview.png")
-            await interaction.followup.send(
-                embed=embed,
-                files=[discord.File(io.BytesIO(preview_data), filename="preview.png")],
-                view=BuilderRefineView(self.answers, self.vip, zip_data, info)
-            )
-        except asyncio.TimeoutError:
-            await interaction.followup.send("⏳ El generador tardó demasiado. Vuelve a iniciar el cuestionario.", ephemeral=True)
-        except Exception:
-            log.exception("Error generando página desde el cuestionario")
-            await interaction.followup.send("❌ No pude generar el proyecto. Revisa los registros e inténtalo otra vez.", ephemeral=True)
+        else:
+            await interaction.response.defer(thinking=True, ephemeral=True)
+            await deliver_builder_result(interaction, self.answers, self.vip)
 
 
 BUILDER_PAGE_TYPES = [
