@@ -1190,6 +1190,34 @@ def build_engineering_review(answers: dict, vip: bool) -> str:
     )
 
 
+def build_api_guide(answers: dict) -> str:
+    requested = (answers.get("api_type") or "No se especificó lógica personalizada.").strip()
+    lines = [
+        "VΛLTRIX WEB STUDIO - GUÍA DE API",
+        "================================",
+        "",
+        "Qué es: una API es un servidor que recibe peticiones y devuelve datos en JSON.",
+        "Incluido: GET /api/health comprueba el estado; GET /api/info devuelve APP_NAME.",
+        "Seguridad básica: Helmet, límite JSON de 20 KB y 60 peticiones por minuto.",
+        "Las demás rutas devuelven 404. Esta base NO implementa automáticamente tu lógica personalizada.",
+        "No incluye base de datos, login, autenticación ni claves secretas.",
+        "",
+        "Instalación local: instala Node.js 18+, abre terminal en api/, ejecuta npm install y npm start.",
+        "Pruebas: abre http://localhost:3000/api/health y http://localhost:3000/api/info.",
+        "Conexión desde frontend: fetch(API_URL + '/api/health').then(r => r.json()).then(console.log).",
+        "Sustituye API_URL por el dominio público y configura CORS para permitir solo tu frontend.",
+        "",
+        "Hosting: Vercel y Netlify alojan index.html y CSS. Railway aloja Express: Root Directory api/, Start Command npm start.",
+        "GitHub Pages solo sirve archivos estáticos y no ejecuta Node.js.",
+        "",
+        "Lo que solicitaste para la API:",
+        requested,
+        "",
+        "Antes de producción implementa y prueba las rutas, valida entradas y protege secretos en variables de entorno.",
+        "Nunca subas .env al repositorio."
+    ]
+    return "\\n".join(lines)
+
 def build_builder_project(answers: dict, vip: bool, premium_finish: bool = False):
     """Crea una web estática original y una vista previa PNG. No ejecuta código generado."""
     name = (answers.get("name") or "Mi página").strip()[:90]
@@ -1464,6 +1492,7 @@ app.listen(port, () => console.log('API listening on ' + port));
             "No contiene claves reales, autenticación, base de datos ni endpoints privados. "
             "Completa y prueba las rutas antes de desplegar. Nunca subas .env al repositorio.\n"
         )
+        api_files["api/GUIA-API.txt"] = build_api_guide(answers)
 
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
