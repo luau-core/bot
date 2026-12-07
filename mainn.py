@@ -1300,6 +1300,23 @@ app.listen(port, () => console.log('API listening on ' + port));
         archive.writestr("index.html", html_page)
         archive.writestr("styles.css", css)
         archive.writestr("ENGINEERING-REVIEW.txt", build_engineering_review(answers, vip))
+        archive.writestr(
+            "FUNCIONES-Y-ALCANCE.txt",
+            "VΛLTRIX HTML — QUÉ HACE ESTE PROYECTO\\n"
+            "=====================================\\n\\n"
+            "IMPLEMENTADO EN ESTA ENTREGA\\n"
+            "- Presentación principal con el nombre, tipo y texto indicados.\\n"
+            "- Menú con enlaces a las secciones generadas.\\n"
+            "- Botón principal con el destino indicado (si el enlace es válido).\\n"
+            "- Diseño adaptable a pantallas pequeñas y grandes.\\n"
+            + ("- VIP PLUS: menú móvil, alternancia de tema, desplazamiento suave y animaciones de entrada.\\n" if vip else "- FREE: HTML + CSS, sin JavaScript.\\n")
+            + ("- Estilo glass aplicado.\\n" if glass else "")
+            + ("- Decoración de partículas aplicada.\\n" if any(word in visual_request for word in ("particula", "partícula", "particle", "estrellas", "stars", "polvo brillante")) else "")
+            + "\\nSOLICITUDES ADICIONALES DEL USUARIO\\n" + features + "\\n"
+            + extra + "\\n\\n"
+            + "Las solicitudes adicionales quedan documentadas; no se deben considerar implementadas automáticamente si no aparecen en la lista anterior.\\n"
+            + "Las APIs generadas son solo un esqueleto inicial y requieren lógica, pruebas y configuración.\\n"
+        )
         if vip:
             archive.writestr("VIP-ADVANCED-SPEC.txt", "VIP PLUS STUDIO\n" + "Estilo solicitado: " + style_hint + "\n" + "Funciones solicitadas: " + features + "\n" + "Detalles extra: " + extra + "\n\nIncluye controles de menú móvil, cambio de tema y animaciones de entrada. Las funciones específicas adicionales deben implementarse y probarse según el proyecto.\n")
         archive.writestr("README.txt",
@@ -1359,7 +1376,10 @@ app.listen(port, () => console.log('API listening on ' + port));
     preview = io.BytesIO()
     image.save(preview, format="PNG", optimize=True)
     return zip_buffer.getvalue(), preview.getvalue(), {
-        "name": name, "vip": vip, "api": bool(api_files), "sections": len(section_names)
+        "name": name, "vip": vip, "api": bool(api_files), "sections": len(section_names),
+        "style": style_hint, "features": features, "glass": glass,
+        "particles": any(word in visual_request for word in ("particula", "partícula", "particle", "estrellas", "stars", "polvo brillante")),
+        "requested_api": api_need
     }
 
 
@@ -1389,7 +1409,7 @@ class BuilderStepTwo(discord.ui.Modal):
         self.vip, self.answers = vip, dict(answers)
         self.style = discord.ui.Label(
             text="Estilo visual",
-            description="Describe colores, fondo, luces, partículas, efectos, bordes, botones, tipografía y animaciones. No necesitas códigos HEX.",
+            description="Colores, fondo, luces, partículas, botones, letras y animaciones. Sin códigos HEX.",
             component=discord.ui.TextInput(
                 style=discord.TextStyle.paragraph,
                 placeholder="Ej.: oscuro negro y rojo, partículas flotantes, luces, Liquid Glass, botones brillantes...",
@@ -1448,11 +1468,22 @@ class BuilderStepThree(discord.ui.Modal):
             embed = discord.Embed(
                 title="✨ Tu página está preparada",
                 description=(
-                    f"**Nombre:** {info['name']}\n**Plan:** {'👑 VIP PLUS' if info['vip'] else '🌐 FREE'}\n"
-                    f"**Secciones:** {info['sections']}\n"
-                    f"**JavaScript:** {'Incluido' if info['vip'] else 'No incluido en FREE'}\n"
-                    f"**API inicial:** {'Incluida' if info['api'] else 'No solicitada / no disponible en FREE'}\n\n"
-                    "Incluye una especificación y lista de revisión de ingeniería. El motor es local y basado en reglas, no una IA generativa."
+                    f"**Nombre:** {info['name']}\n"
+                    f"**Plan:** {'👑 VIP PLUS' if info['vip'] else '🌐 FREE'}\n"
+                    f"**Secciones creadas:** {info['sections']}\n"
+                    f"**Estilo solicitado:** {info['style'][:220]}\n\n"
+                    "**QUÉ HACE LA PÁGINA**\n"
+                    "• Muestra el título, presentación y secciones que indicó la persona.\n"
+                    "• Los enlaces del menú llevan a sus secciones y el botón principal abre el destino indicado.\n"
+                    "• Se adapta a móvil y escritorio.\n"
+                    + ("• VIP PLUS: menú móvil, cambio claro/oscuro, desplazamiento suave y animaciones de entrada.\n" if info['vip'] else "• FREE: HTML y CSS, sin JavaScript.\n")
+                    + ("• Estilo de cristal y transparencias aplicado.\n" if info['glass'] else "")
+                    + ("• Fondo decorativo con partículas aplicado.\n" if info['particles'] else "")
+                    + ("• Se adjunta una base de API; las rutas específicas aún deben programarse y probarse.\n" if info['api'] else "")
+                    + "\n**FUNCIONES PEDIDAS:** " + info['features'][:500] + "\n\n"
+                    + "La imagen adjunta es una vista previa ilustrativa del diseño, no una captura de un navegador real. "
+                    + "Las funciones personalizadas se muestran como requisitos y no se consideran implementadas hasta programarlas y probarlas. "
+                    + "El generador usa plantillas y reglas locales; no es una IA generativa."
                 ), color=COLOR
             )
             embed.set_image(url="attachment://preview.png")
