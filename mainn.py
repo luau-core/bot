@@ -1302,20 +1302,20 @@ app.listen(port, () => console.log('API listening on ' + port));
         archive.writestr("ENGINEERING-REVIEW.txt", build_engineering_review(answers, vip))
         archive.writestr(
             "FUNCIONES-Y-ALCANCE.txt",
-            "VΛLTRIX HTML — QUÉ HACE ESTE PROYECTO\\n"
-            "=====================================\\n\\n"
-            "IMPLEMENTADO EN ESTA ENTREGA\\n"
-            "- Presentación principal con el nombre, tipo y texto indicados.\\n"
-            "- Menú con enlaces a las secciones generadas.\\n"
-            "- Botón principal con el destino indicado (si el enlace es válido).\\n"
-            "- Diseño adaptable a pantallas pequeñas y grandes.\\n"
-            + ("- VIP PLUS: menú móvil, alternancia de tema, desplazamiento suave y animaciones de entrada.\\n" if vip else "- FREE: HTML + CSS, sin JavaScript.\\n")
-            + ("- Estilo glass aplicado.\\n" if glass else "")
-            + ("- Decoración de partículas aplicada.\\n" if any(word in visual_request for word in ("particula", "partícula", "particle", "estrellas", "stars", "polvo brillante")) else "")
-            + "\\nSOLICITUDES ADICIONALES DEL USUARIO\\n" + features + "\\n"
-            + extra + "\\n\\n"
-            + "Las solicitudes adicionales quedan documentadas; no se deben considerar implementadas automáticamente si no aparecen en la lista anterior.\\n"
-            + "Las APIs generadas son solo un esqueleto inicial y requieren lógica, pruebas y configuración.\\n"
+            "VΛLTRIX HTML — QUÉ HACE ESTE PROYECTO\n"
+            "=====================================\n\n"
+            "IMPLEMENTADO EN ESTA ENTREGA\n"
+            "- Presentación principal con el nombre, tipo y texto indicados.\n"
+            "- Menú con enlaces a las secciones generadas.\n"
+            "- Botón principal con el destino indicado (si el enlace es válido).\n"
+            "- Diseño adaptable a pantallas pequeñas y grandes.\n"
+            + ("- VIP PLUS: menú móvil, alternancia de tema, desplazamiento suave y animaciones de entrada.\n" if vip else "- FREE: HTML + CSS, sin JavaScript.\n")
+            + ("- Estilo glass aplicado.\n" if glass else "")
+            + ("- Decoración de partículas aplicada.\n" if any(word in visual_request for word in ("particula", "partícula", "particle", "estrellas", "stars", "polvo brillante")) else "")
+            + "\nSOLICITUDES ADICIONALES DEL USUARIO\n" + features + "\n"
+            + extra + "\n\n"
+            + "Las solicitudes adicionales quedan documentadas; no se deben considerar implementadas automáticamente si no aparecen en la lista anterior.\n"
+            + "Las APIs generadas son solo un esqueleto inicial y requieren lógica, pruebas y configuración.\n"
         )
         if vip:
             archive.writestr("VIP-ADVANCED-SPEC.txt", "VIP PLUS STUDIO\n" + "Estilo solicitado: " + style_hint + "\n" + "Funciones solicitadas: " + features + "\n" + "Detalles extra: " + extra + "\n\nIncluye controles de menú móvil, cambio de tema y animaciones de entrada. Las funciones específicas adicionales deben implementarse y probarse según el proyecto.\n")
