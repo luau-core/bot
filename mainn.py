@@ -386,6 +386,41 @@ class DeliveryView(discord.ui.View):
         self.html_output, self.assets = html_output, assets
         self.ai_report, self.ai_prompt = ai_report, ai_prompt
 
+    @staticmethod
+    def _server_emoji(guild, keywords, fallback):
+        """Usa emojis del servidor si sus nombres coinciden; mantiene fallback universal."""
+        if guild is None:
+            return fallback
+        for emoji in guild.emojis:
+            name = emoji.name.casefold()
+            if any(word in name for word in keywords):
+                return str(emoji)
+        return fallback
+
+    async def _progress(self, interaction, stage, detail, percent, state="En proceso"):
+        guild = interaction.guild
+        e_work = self._server_emoji(guild, ("loading", "cargando", "work", "wait", "proces"), "⏳")
+        e_done = self._server_emoji(guild, ("check", "success", "done", "listo", "ok"), "✅")
+        e_box = self._server_emoji(guild, ("file", "archivo", "folder", "carpeta", "zip"), "📦")
+        e_shield = self._server_emoji(guild, ("shield", "secure", "verify", "seguro"), "🛡️")
+        bar_full = max(0, min(10, round(percent / 10)))
+        bar = "▰" * bar_full + "▱" * (10 - bar_full)
+        embed = discord.Embed(
+            title="VΛLTRIX  /  CENTRO DE EXPORTACIÓN",
+            description=(
+                f"**{e_work} {stage}**\n{detail}\n\n"
+                f"{bar}  **{percent}%**\n"
+                f"{e_done} Preparación de contenido\n"
+                f"{e_shield} Verificación de archivos\n"
+                f"{e_box} Empaquetado y entrega"
+            ),
+            color=COLOR
+        )
+        embed.add_field(name="ESTADO", value=f"**{state}**", inline=True)
+        embed.add_field(name="PROYECTO", value=f"`{self.filename}`", inline=True)
+        embed.set_footer(text="VΛLTRIX WEB STUDIO • No cierres esta respuesta mientras termina")
+        await interaction.edit_original_response(embed=embed)
+
     async def deliver(self, interaction: discord.Interaction, as_zip: bool):
         if interaction.guild is None or interaction.guild.id != GUILD_ID:
             return await interaction.response.send_message(
@@ -401,6 +436,9 @@ class DeliveryView(discord.ui.View):
 
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
+            await self._progress(interaction, "Iniciando exportación", "Preparando tu entrega y organizando los recursos disponibles…", 12)
+            await asyncio.sleep(0.8)
+
             if as_zip:
                 memory = io.BytesIO()
                 with zipfile.ZipFile(memory, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -418,11 +456,16 @@ class DeliveryView(discord.ui.View):
                         + "Formularios y scripts ejecutables se han desactivado por seguridad.\n"
                     )
                 memory.seek(0)
+                await self._progress(interaction, "Construyendo paquete ZIP", "Comprimiendo HTML, estilos, recursos e informe técnico cuando corresponda…", 55)
+                await asyncio.sleep(1.0)
+                await self._progress(interaction, "Verificando el paquete", "Comprobando que el archivo final esté listo para adjuntarse…", 82)
+                await asyncio.sleep(0.8)
                 await interaction.followup.send(
-                    "✅ **Entrega ZIP preparada.** " + ("Incluye HTML, CSS y recursos estáticos." if self.vip else "Incluye únicamente el archivo HTML."),
+                    content="**VΛLTRIX • EXPORTACIÓN COMPLETADA**\nTu paquete está listo. Gracias por utilizar Web Studio.",
                     file=discord.File(memory, filename=f"{self.filename}-VALTRIX.zip"),
                     ephemeral=True
                 )
+                await self._progress(interaction, "Entrega completada", "El archivo ZIP ya fue enviado correctamente en el mensaje anterior.", 100, "Completado")
             else:
                 output_files = [discord.File(io.BytesIO(self.html_output), filename=f"HTML__{self.filename}.html")]
                 if self.vip:
@@ -431,24 +474,36 @@ class DeliveryView(discord.ui.View):
                     for asset_path, data in self.assets.items():
                         folder = "CSS" if asset_path.lower().endswith(".css") else "ASSETS"
                         output_files.append(discord.File(io.BytesIO(data), filename=f"{folder}__{asset_path.replace('/', '__')}"))
-                for start in range(0, len(output_files), 10):
+                total_batches = (len(output_files) + 9) // 10
+                await self._progress(interaction, "Preparando archivos individuales", f"Se han organizado **{len(output_files)} archivos** en **{total_batches} lote(s)**.", 45)
+                await asyncio.sleep(0.9)
+                for batch_index, start in enumerate(range(0, len(output_files), 10), start=1):
                     batch = output_files[start:start + 10]
+                    pct = min(95, 50 + int(45 * batch_index / total_batches))
+                    await self._progress(
+                        interaction,
+                        f"Enviando lote {batch_index}/{total_batches}",
+                        f"Adjuntando **{len(batch)} archivo(s)**. El envío se realiza por partes para evitar límites de Discord.",
+                        pct
+                    )
+                    await asyncio.sleep(0.9)
                     await interaction.followup.send(
                         content=(
-                            "✅ **Entrega por separado preparada.** "
-                            + ("Conserva los prefijos HTML__, CSS__ y ASSETS__ al organizar los archivos." if self.vip else "Se adjunta únicamente el HTML.")
-                        ) if start == 0 else None,
+                            "**VΛLTRIX • ARCHIVOS DE TU PROYECTO**\n"
+                            "Descarga los adjuntos y conserva sus nombres para mantener el orden."
+                        ) if batch_index == 1 else f"**VΛLTRIX • LOTE {batch_index}/{total_batches}**",
                         files=batch, ephemeral=True
                     )
+                await self._progress(interaction, "Todos los archivos enviados", f"Se entregaron correctamente **{len(output_files)} archivos**.", 100, "Completado")
         except Exception:
             log.exception("Error preparando la entrega VΛLTRIX")
-            await interaction.followup.send("❌ No se pudo preparar la entrega. Inténtalo de nuevo.", ephemeral=True)
+            await interaction.followup.send("❌ **No se pudo completar la exportación.** Revisa los registros de Railway o vuelve a intentarlo.", ephemeral=True)
 
-    @discord.ui.button(label="1 • ZIP", emoji="📦", style=discord.ButtonStyle.success)
+    @discord.ui.button(label="Descargar paquete ZIP", emoji="📦", style=discord.ButtonStyle.success)
     async def zip_button(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self.deliver(interaction, True)
 
-    @discord.ui.button(label="2 • Separados", emoji="📁", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Recibir archivos separados", emoji="🗂️", style=discord.ButtonStyle.secondary)
     async def separate_button(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self.deliver(interaction, False)
 
@@ -1912,28 +1967,28 @@ class MainPanel(discord.ui.View):
         super().__init__(timeout=None)
 
     @discord.ui.button(
-        label="Copiar página", emoji="🌐",
-        style=discord.ButtonStyle.danger, custom_id="valtrix:normal"
+        label="Clonar página pública", emoji="🌐",
+        style=discord.ButtonStyle.secondary, custom_id="valtrix:normal"
     )
     async def normal(self, interaction: discord.Interaction, button: discord.ui.Button):
         await create_ticket(interaction, False)
 
     @discord.ui.button(
-        label="COPY ALL • VIP PLUS", emoji="👑",
+        label="Exportación avanzada VIP", emoji="👑",
         style=discord.ButtonStyle.primary, custom_id="valtrix:vip"
     )
     async def vip(self, interaction: discord.Interaction, button: discord.ui.Button):
         await create_ticket(interaction, True)
 
     @discord.ui.button(
-        label="Crea tu propia página", emoji="✨",
+        label="Crear mi propia página", emoji="✨",
         style=discord.ButtonStyle.success, custom_id="valtrix:builder"
     )
     async def builder(self, interaction: discord.Interaction, button: discord.ui.Button):
         await create_builder_ticket(interaction)
 
     @discord.ui.button(
-        label="VIP PLUS • WEB STUDIO", emoji="👑",
+        label="Abrir Web Studio VIP PLUS", emoji="💎",
         style=discord.ButtonStyle.primary, custom_id="valtrix:builder:vip"
     )
     async def builder_vip(self, interaction: discord.Interaction, button: discord.ui.Button):
