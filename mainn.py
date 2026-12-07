@@ -1105,8 +1105,8 @@ def build_builder_project(answers: dict, vip: bool):
     kind = (answers.get("kind") or "Página informativa").strip()[:90]
     description = (answers.get("description") or purpose).strip()[:4000]
     language = (answers.get("language") or "Español").strip()[:40]
-    primary, secondary = _builder_colors(answers.get("colors", ""))
     style_hint = (answers.get("style") or "Moderno y limpio").strip()[:4000]
+    primary, secondary = _builder_colors(style_hint + " " + (answers.get("extra") or ""))
     section_names = _builder_sections(answers.get("sections", ""))
     cta = (answers.get("cta") or "Conocer más").strip()[:70]
     cta_url = _builder_safe_link(answers.get("cta_url", ""))
